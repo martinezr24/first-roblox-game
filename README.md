@@ -34,6 +34,14 @@ The default Rojo project is an alias for the lobby, so `rojo serve` still works.
 3. **Arena with two clients.** Open the separate arena place and start **Server & Clients** with **2 clients**. The first player waits and the server creates a preview match when both arrive. Verify the initial puzzle selected in both galleries, vote changes, readiness, painting, completion, and replay. **Return to plaza** ends the preview. **Start another preview** creates a new match within the Studio arena place.
 4. **Reserved-server integration after publishing is authorized.** Use two accounts with access to the same test experience in the Roblox app. Pair from the lobby, confirm both arrive in one reserved arena, and return together. Test a direct arena join, a member leaving during arrival, and a failed return. The source lobby releases a failed launch after the old handoff is invalidated or expires, and a failed return offers a retry. Studio always uses local launch or arena preview. [Roblox teleport testing](https://create.roblox.com/docs/projects/teleport)
 
+### Compare Shared and Assigned palettes
+
+1. Set `StudioClassicDuoPalette = "Shared"` in `src/server/Infrastructure/PlaceConfig.luau` and start a fresh two-client Studio playtest. Pair up and both choose **Little Axolotl**. Select the same color, paint different matching tiles, then step onto the same unfinished matching tile from different sides. The team total and one player's contribution should increase once for that tile. Walk onto a tile with the wrong selected color and confirm it stays unpainted.
+2. Move both players to different tiles with the same selected color. Finish the last tile of that color and verify both palettes dim it and advance anyone who had it selected. Check that the two individual tile counts add up to the team total.
+3. Stop the playtest, set `StudioClassicDuoPalette = "Assigned"`, and start a new two-client session with the same puzzle. Each player should have a different usable set of colors. Try selecting and painting with a color assigned to the other player. The HUD still counts each player's actual contribution. Compare how often each player waits, changes colors, or helps the other finish.
+
+The setting applies to Classic Duo in both Studio projects. Live servers use the Shared default from `ModeConfig`. Assigned uses the original two-player color split based on tile counts.
+
 ## Set up the Roblox places later
 
 1. Use Mosaic Island as the start place of one Roblox experience. In Studio, open the arena build and choose **File → Publish As**, select the same experience, and choose **Add as a new place**. Keep the experience private while you test. [Roblox place setup](https://create.roblox.com/docs/production/publishing/publish-games-and-places)
@@ -46,9 +54,7 @@ The lobby owns invitations and the in-memory queue. Both launchers implement `ge
 
 The arena looks up the record by its server's private server ID. The record contains a version, match ID, mode, initial puzzle, ordered user IDs, source and destination place IDs, and admission deadline. The arena checks Roblox's server-reported origin and verifies all participants before it atomically claims the record for its own job. The session never reads match configuration from client data or teleport payloads. The server sends a correlation nonce solely to identify outbound teleport failure callbacks. The admission record expires after two minutes and gameplay progress stays in the session. [Roblox MemoryStore hash maps](https://create.roblox.com/docs/cloud-services/memory-stores/hash-map)
 
-The shared mode registry derives player count from team count and team size. Solo launches with one player and the full palette. Classic Duo uses the queue, agreement, and a balanced color split. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Those round timestamps can support timed modes and records later. Progress is kept only for the session.
-
-Color assignments are calculated from the number of tiles per color. A color belongs exclusively to one player, so exact equality is not always possible; the original axolotl's dominant color produces a 49/25 split.
+The shared mode registry derives player count from team count and team size. Solo and Classic Duo use the full Shared palette by default. `ColorAssignment` grants the full palette to every seat under Shared. Assigned keeps the existing two-player partition, which balances work by tile counts where the puzzle permits. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Progress is kept only for the session.
 
 ## Add a puzzle
 

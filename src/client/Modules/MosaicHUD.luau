@@ -105,7 +105,11 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			colorButton.TextSize = 20
 			local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, colorButton)
 			buttons[entry.key] = { button = colorButton, stroke = stroke }
-			colorButton.Activated:Connect(function() if current and (current.remaining[entry.key] or 0) > 0 then onAction("select", entry.key) end end)
+			colorButton.Activated:Connect(function()
+				if current and current.phase == "playing" and table.find(current.allowedColors, entry.key) then
+					onAction("select", entry.key)
+				end
+			end)
 		end
 		paletteId = id
 	end
@@ -154,24 +158,26 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		if data.seat == 0 then message.Text = "Watching: two players are painting."
 		elseif data.finished then message.Text = if solo then "Your mosaic is complete!" else "Complete! Enjoy your mosaic together."
 		elseif not data.active then message.Text = "Paused: waiting for a second player."
-		else message.Text = "Walk over tiles matching your selected color." end
+		elseif solo then message.Text = "Walk over tiles matching your selected color."
+		else message.Text = data.colorRule .. " palette · Walk over matching tiles." end
 		local fraction = if data.total == 0 then 0 else data.completed / data.total
 		if solo then
 			progress.Text = string.format("%d%% complete  •  %d / %d tiles", math.floor(fraction * 100), data.completed, data.total)
 			individual.Text = "Elapsed  " .. formatTime(data.completionTime)
 			updateSoloClock()
 		else
-			progress.Text = string.format("Together: %d / %d   •   Your colors: %d / %d", data.completed, data.total, data.setDone, data.setTotal)
-			individual.Text = string.format("You painted: %d   •   Partner painted: %d", data.individual, data.partnerIndividual)
+			progress.Text = string.format("Together  %d / %d tiles", data.completed, data.total)
+			individual.Text = string.format("Tiles painted  •  You %d  /  Partner %d", data.individual, data.partnerIndividual)
 		end
 		fill.Size = UDim2.fromScale(fraction, 1)
-		local assigned = {} for _, key in ipairs(data.assigned) do assigned[key] = true end
 		for key, item in pairs(buttons) do
-			local enabled = assigned[key] == true and (data.remaining[key] or 0) > 0
-			item.button.BackgroundTransparency = if enabled then 0 else 0.72
-			item.button.TextTransparency = if enabled then 0 else 0.65
-			item.stroke.Color = if key == data.selected and enabled then INK else PAPER
-			item.stroke.Thickness = if key == data.selected and enabled then 3 else 1
+			local allowed = table.find(data.allowedColors, key) ~= nil
+			local hasTiles = (data.remaining[key] or 0) > 0
+			local selected = key == data.selected and allowed
+			item.button.BackgroundTransparency = if not allowed then 0.72 elseif hasTiles then 0 else 0.38
+			item.button.TextTransparency = if not allowed then 0.65 elseif hasTiles then 0 else 0.25
+			item.stroke.Color = if selected then INK else PAPER
+			item.stroke.Thickness = if selected then 3 else 1
 		end
 		if results.Visible then
 			resultTitle.Text = if solo then "Solo mosaic complete!" else "Mosaic complete!"

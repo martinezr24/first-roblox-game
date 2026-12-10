@@ -5,4 +5,5 @@ return table.freeze({
 	ArenaPlaceId = 0,
 	InitialPuzzleId = "CozyCat",
 	StudioArenaMode = "ClassicDuo", -- Use "Solo" to preview the arena with one client.
+	StudioClassicDuoPalette = "Shared", -- Use "Assigned" to try the original color split in Studio.
 })
