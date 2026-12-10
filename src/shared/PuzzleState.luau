@@ -1,5 +1,4 @@
--- Local state has no UI or networking dependencies. A future authoritative
--- multiplayer implementation can expose the same operations and outcomes.
+-- Puzzle state has no UI or networking dependencies and can live on the server.
 local PuzzleState = {}
 PuzzleState.__index = PuzzleState
 
@@ -41,7 +40,7 @@ function PuzzleState:selectColor(key)
 	return false
 end
 
-function PuzzleState:paint(row, column)
+function PuzzleState:paintFor(row, column, selectedColor)
 	local puzzleRow = self.puzzle.rows[row]
 	if not puzzleRow or column < 1 or column > self.puzzle.size then
 		return "invalid"
@@ -51,12 +50,16 @@ function PuzzleState:paint(row, column)
 	if key == "." or self.painted[index] then
 		return "already-painted"
 	end
-	if key ~= self.selected then
+	if key ~= selectedColor then
 		return "incorrect"
 	end
 	self.painted[index] = true
 	self.completed += 1
 	return "painted"
+end
+
+function PuzzleState:paint(row, column)
+	return self:paintFor(row, column, self.selected)
 end
 
 function PuzzleState:isComplete()

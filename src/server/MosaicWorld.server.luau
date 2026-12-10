@@ -1,4 +1,4 @@
--- The world and collision are server-created; coloring is local in this prototype.
+-- The world and collision are server-created; puzzle state is managed separately.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
@@ -95,3 +95,7 @@ local function onPlayer(player)
 end
 Players.PlayerAdded:Connect(onPlayer)
 for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
+local ready = Instance.new("BoolValue")
+ready.Name = "Ready"
+ready.Value = true
+ready.Parent = world
