@@ -1,6 +1,7 @@
 -- Each character is a palette key. Dots are already-filled background tiles.
 return {
 	name = "Little Axolotl",
+	difficulty = "Easy",
 	size = 12,
 	background = Color3.fromRGB(225, 241, 232),
 	colors = {

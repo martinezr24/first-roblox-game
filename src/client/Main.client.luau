@@ -3,25 +3,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local shared = ReplicatedStorage:WaitForChild("Shared")
-local puzzle = require(shared:WaitForChild("Puzzles"):WaitForChild("Axolotl16"))
+local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local MosaicHUD = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicHUD"))
 local MosaicEffects = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicEffects"))
 local world = workspace:WaitForChild("DuoMosaicWorld")
-world:WaitForChild("Ready")
-local tiles = world:WaitForChild("Tiles")
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
-local effects = MosaicEffects.new(tiles, puzzle)
-local currentState
-local cameraTween
-local admiring = false
-local lastFinished = false
-local seat = 0
-
+local effects = MosaicEffects.new()
+local currentState, currentPuzzle, cameraTween
+local admiring, seat, revealId, loadingRound = false, 0, 0, nil
 local function restoreCamera()
-	if cameraTween then
-		cameraTween:Cancel()
-		cameraTween = nil
-	end
+	if cameraTween then cameraTween:Cancel() cameraTween = nil end
 	if admiring then
 		admiring = false
 		local camera = workspace.CurrentCamera
@@ -30,11 +21,12 @@ local function restoreCamera()
 		if humanoid then camera.CameraSubject = humanoid end
 	end
 end
-local function admireCanvas()
-	if admiring then return end
+local function admireCanvas(puzzle)
+	if admiring or not puzzle then return end
 	local camera = workspace.CurrentCamera
 	local aspect = math.max(camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1), 0.2)
-	local distance = (puzzle.size * 4 / 2 + 6) / (math.tan(math.rad(camera.FieldOfView / 2)) * math.min(aspect, 1))
+	local step = 64 / math.max(puzzle.width, puzzle.height)
+	local distance = math.max(puzzle.height * step / 2 + 6, (puzzle.width * step / 2 + 6) / aspect) / math.tan(math.rad(camera.FieldOfView / 2))
 	local center = Vector3.new(0, 5.9, 0)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -43,35 +35,72 @@ local function admireCanvas()
 	})
 	cameraTween:Play()
 end
-local hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), puzzle, function(key)
-	event:FireServer("select", key)
-end, function()
-	event:FireServer("restart")
-end, function(soundEnabled, reduced)
-	effects.soundEnabled = soundEnabled
-	effects.reduced = reduced
-	if currentState then effects:refreshHints(currentState, true) end
-end)
+local hud, pendingState
+local function bindBoard(data, definition)
+	if not definition or effects.boundRound == data.roundId or loadingRound == data.roundId then return end
+	local id = data.roundId
+	loadingRound = id
+	task.spawn(function()
+		local board
+		while currentState and currentState.roundId == id and currentState.phase ~= "choose" do
+			board = world:FindFirstChild("Board_" .. id) or world:WaitForChild("Board_" .. id, 2)
+			if board then break end
+		end
+		if loadingRound == id then loadingRound = nil end
+		if not board or not currentState or currentState.roundId ~= id or currentState.phase == "choose" then return end
+		effects:bind(board, definition, id)
+		effects:refreshHints(currentState, true)
+	end)
+end
 player.CharacterAdded:Connect(function()
 	restoreCamera()
-	-- On respawn, keep the completion view if the session is still complete.
-	if lastFinished and seat ~= 0 then task.defer(admireCanvas) end
+	if currentState and currentState.phase == "complete" and seat ~= 0 then task.defer(admireCanvas, currentPuzzle) end
 end)
-event.OnClientEvent:Connect(function(kind, data, column)
-	if kind == "state" then
-		currentState = data
-		local previousSeat = seat
-		seat = data.seat
-		hud:update(data)
-		effects:refreshHints(data)
-		if data.finished and seat ~= 0 and (not lastFinished or previousSeat == 0) then
-			admireCanvas()
-		elseif not data.finished or seat == 0 then
+local function applyState(data)
+		local previous = currentState
+		currentState, currentPuzzle, seat = data, Catalog.get(data.puzzleId), data.seat
+		if data.phase == "choose" then
+			revealId += 1
+			hud:setReveal(false)
 			restoreCamera()
+			if effects.boundRound then effects:clear() end
+		elseif currentPuzzle then
+			bindBoard(data, currentPuzzle)
+			effects:refreshHints(data)
+			if data.phase == "complete" and seat ~= 0 and (not previous or previous.phase ~= "complete" or previous.roundId ~= data.roundId or previous.seat == 0) then
+				revealId += 1
+				local token = revealId
+				hud:setReveal(true)
+				admireCanvas(currentPuzzle)
+				task.delay(if effects.reduced then 1.2 else 3.2, function()
+					if token == revealId and currentState and currentState.phase == "complete" then hud:setReveal(false) end
+				end)
+			elseif data.phase ~= "complete" or seat == 0 then
+				revealId += 1
+				hud:setReveal(false)
+				restoreCamera()
+			end
 		end
-		lastFinished = data.finished
-	elseif kind == "paint" and type(data) == "number" and type(column) == "number" then
-		effects:paint(data, column)
+		hud:update(data, currentPuzzle)
+	end
+event.OnClientEvent:Connect(function(kind, data, row, column)
+	if kind == "catalog" and not hud then
+		task.spawn(function()
+			local folder = shared:WaitForChild("Puzzles")
+			for _, entry in ipairs(data) do folder:WaitForChild(entry.id) end
+			Catalog.refresh()
+			hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), data, function(action, value)
+				event:FireServer(action, value)
+			end, function(soundEnabled, reduced)
+				effects.soundEnabled, effects.reduced = soundEnabled, reduced
+				if currentState then effects:refreshHints(currentState, true) end
+			end)
+			if pendingState then applyState(pendingState) pendingState = nil end
+		end)
+	elseif kind == "state" then
+		if hud then applyState(data) else pendingState = data end
+	elseif kind == "paint" and type(data) == "number" and type(row) == "number" and type(column) == "number" then
+		effects:paint(data, row, column)
 	end
 end)
-event:FireServer("ready")
+event:FireServer("sync")

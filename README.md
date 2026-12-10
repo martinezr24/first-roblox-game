@@ -1,34 +1,54 @@
 # Duo Mosaic
 
-A two-player cooperative 3D paint-by-number prototype. Two players walk across the same mosaic, each painting a separate set of colors. One pair can play per server; additional players watch until a place opens. There is no matchmaking, saved progress, monetization, or lobby.
+A cooperative 3D paint-by-number prototype for one pair per server. Players choose a shared puzzle, both ready up, then walk over their assigned colors. The server owns the round and tile state. Extra players watch until a seat opens; there is no public matchmaking, monetization, or persistent progression.
 
-## Test with Server & Clients
+## Test with two players
 
-1. In the project folder run `rokit install` if needed, then `rojo serve`. Connect Studio's Rojo plugin to `localhost:34872` and accept the changes.
-2. Stop any existing play test. In Studio's testing mode dropdown, select **Server & Clients**, set **2 clients**, then press **Play** (or F7). Studio opens one server and two client windows.
-3. In each client, check the enabled color buttons. They are disjoint: one player has color 1 (49 tiles), the other has colors 2–5 (25 tiles). Select an enabled color and walk onto a matching numbered tile. The tile and shared count should update in both windows; only the painter's personal count should increase. The color-set count tracks completed tiles belonging to that set.
-4. Walk onto the other player's color or a tile that doesn't match your selected color: it should remain unchanged. Walk over a completed tile again and confirm neither count increases. Try painting at roughly the same time in both windows.
-5. Watch for a subtle tile bloom, small paint sparkles and soft sound on both clients when a tile is painted. Unfinished tiles matching your selected color are tinted; when you finish a color, the server selects your next unfinished color. Finished colors are dimmed. If your set has no remaining colors, no new color is selected.
-6. Fill the whole mosaic. Both clients should transition to the overhead view and show confetti and a summary with the puzzle name, active play time, and each contributor's tile count. Click **Play again together** in either client and confirm both boards and counts reset and both cameras return to normal. Walk off your current tile before repainting it.
-7. Use **Sound: off** and **Effects: reduced** independently in either client. Sound off silences paint sounds; reduced effects removes tile hints, blooms, particles and confetti and shortens the camera transition. These choices are local to that client and last until it closes; progress and painting are unaffected.
-8. Remove or disconnect a test player during a partially completed board. The remaining player should see a waiting message, and painting and the active play timer pause. Add another client to the running session: the new player inherits the vacant color set and the existing board remains intact. Personal counts describe the current player's own contributions; the color-set and shared counts include progress made by previous occupants. The completion summary also lists contributors who left. Test an extra client to confirm it watches until a seat opens.
-9. Inspect **View > Output** for server and client errors, and use device emulation or actual devices to check mobile controls and performance. End the session from Studio when finished. Stop Rojo with Control-C.
+1. Run `rokit install` if needed, then `rojo serve` in this folder. Connect Studio's Rojo plugin to `localhost:34872` and accept the changes. Stop any existing play test.
+2. In Studio's testing mode dropdown select **Server & Clients**, set **2 clients**, and press **Play** (F7). One server and two client windows open.
+3. In both clients choose the same puzzle and press **Ready when we match**. Different selections or one unready player must not start a round. Changing a choice clears both ready states. A player can toggle their own ready state off.
+4. Try **Little Axolotl** or **Cozy Cat** (Easy, 12×12), **Berry Cupcake** or **Mountain Morning** (Medium, 20×20), and **Little Fox**, **Koi Pond**, or **Sunset Lake** (Hard, 32×32). Choose colors and walk across matching numbered tiles. Each client's palette contains its assigned colors; both see the same tile and progress changes. Attempt the other player's colors and revisit completed tiles to verify the server rejects invalid or duplicate painting.
+5. Complete a puzzle. The HUD should disappear briefly during the overhead camera reveal, then show the name, active time, contributions, confetti, **Replay this puzzle**, and **Choose another puzzle**. Either option returns both players to selection; both must ready again. Play at least two rounds of different sizes in the same session and confirm there is only one `Board_*` model under `Workspace > DuoMosaicWorld` while playing.
+6. Toggle **Sound** and **Effects** independently on both clients. Reduced effects disable tile hints, blooms, particles, and confetti and shorten the camera transition. Test phone and tablet device profiles and actual devices where possible, especially the 32×32 board.
+7. Disconnect a player mid-round: painting and the active-time clock should pause. A replacement inherits that seat's color set and existing progress. During puzzle selection, disconnecting clears ready states. Inspect **View > Output** in server and clients for errors. End the test from Studio and stop Rojo with Control-C.
 
-The color assignments are balanced by tile count. Since color 1 alone accounts for 49 of 74 tiles, 49/25 is the closest possible split without giving both players the same color.
+Color assignments are calculated from the number of tiles per color. A color belongs exclusively to one player, so exact equality is not always possible; the original axolotl's dominant color produces a 49/25 split.
 
-## Project structure
+## Add a puzzle
 
-- `src/shared/Puzzles/Axolotl.luau` contains the original 12×12 art and palette; `Axolotl16.luau` adds a background border.
-- `src/shared/ColorBalance.luau` finds the closest exclusive color partition by tile count.
-- `src/shared/PuzzleState.luau` validates painting and tracks completed tiles independently of networking and UI.
-- `src/server/MosaicWorld.server.luau` builds the garden, tiles, numbers, and spawn.
-- `src/server/CoopSession.server.luau` owns the pair, validates the color and server-observed position, colors tiles, and broadcasts progress and reset state.
-- `src/client/Main.client.luau` displays replicated changes and handles the completion camera; `src/client/Modules/MosaicHUD.luau` renders the palette, settings and completion summary; `MosaicEffects.luau` handles client-only paint effects.
+Each `ModuleScript` under `src/shared/Puzzles` is discovered automatically when a new server starts. Create a uniquely named `.luau` file returning a table, for example:
 
-## Effect assets
+```luau
+return {
+    name = "My Mosaic",
+    difficulty = "Easy", -- Easy, Medium, or Hard
+    width = 4,
+    height = 4,
+    background = Color3.fromRGB(225, 241, 232),
+    colors = {
+        { key = "1", name = "Pink", color = Color3.fromRGB(255, 186, 199) },
+        { key = "2", name = "Rose", color = Color3.fromRGB(232, 116, 145) },
+    },
+    rows = {
+        ".11.",
+        "1221",
+        "1221",
+        ".11.",
+    },
+}
+```
 
-The soft paint sound uses Roblox's bundled `rbxasset://sounds/volume_slider.ogg`, played quietly with randomized pitch. Paint sparkles use the bundled `rbxasset://textures/particles/sparkles_main.dds`. These are built-in content paths, not third-party uploaded asset IDs; no asset upload is required. If a target Roblox client does not provide a built-in resource, replace its path in `MosaicEffects.luau` with an audio or texture asset that you have permission to use and that is accessible to the experience, then test it on that client.
+A `.` is prefilled background; every other character maps to a palette key and must be painted. Width and height may independently range from 4 to 32. Provide exactly `height` rows of exactly `width` single-byte characters; use 2–8 distinct uppercase letters or digits as palette keys, and use each color at least once. Provide a `Color3` for the background and every named color. The current collection uses 12×12 for Easy, 20×20 for Medium, and 32×32 for Hard; custom dimensions are supported within the bounds. Keep large puzzles and color counts modest for mobile play. Restart the Studio play session after adding a module so both server and clients load the same catalog.
 
-The elapsed time counts only while both seats are occupied and the mosaic is unfinished. Settings are per-client and reset when the client closes. Effects are decorative; the server remains authoritative over color selection, tile completion, contributions, and restart.
+The catalog validates each module before adding it, reports invalid definitions in Studio Output, and excludes them from selection. The original axolotl keeps its existing `size = 12` field as a shorthand for equal width and height.
 
-Progress lasts only for the lifetime of the server. If someone disconnects, the board pauses until the vacant place is filled; a replacement inherits the vacant color set. A participant may restart for both players when both are present. The earlier single-player 3D prototype is preserved at Git commit `0203240`.
+## Project structure and assets
+
+- `src/shared/Puzzles/`: the ten separate puzzle definitions.
+- `src/shared/PuzzleCatalog.luau`: automatic discovery and validation.
+- `src/shared/ColorBalance.luau` and `PuzzleState.luau`: exclusive color balancing and puzzle state independent of UI.
+- `src/server/Modules/MosaicWorld.luau`: garden and variable-size physical board; one shared surface GUI renders all numbers.
+- `src/server/CoopSession.server.luau`: shared selection, readiness, round lifecycle, validated painting, and synchronization.
+- `src/client/`: puzzle chooser, camera, local presentation and settings.
+
+The paint sound uses Roblox's bundled `rbxasset://sounds/volume_slider.ogg`; sparkles use `rbxasset://textures/particles/sparkles_main.dds`. No third-party asset upload is required. If a target client does not provide a built-in resource, replace its path in `MosaicEffects.luau` with an asset you have permission to use and which the experience can access. Settings are local and reset when the client closes. Effects never decide whether a tile is painted.
