@@ -9,6 +9,7 @@ local MatchConfig = require(server.Gameplay.MatchConfig)
 local LocalLauncher = require(server.Gameplay.LocalLauncher)
 local settings = require(server.Infrastructure.PlaceConfig)
 local preview = RunService:IsStudio()
+local previewMode = settings.StudioArenaMode
 local legalDestination = settings.ArenaPlaceId == game.PlaceId and settings.LobbyPlaceId > 0
 	and settings.LobbyPlaceId ~= game.PlaceId and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 local Handoff, Transfer
@@ -35,6 +36,7 @@ local notices, admitted = {}, {}
 
 local function sendStatus(player, message, buttonText)
 	local status = { phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "",
+		mode = if config then config.mode elseif preview then previewMode else nil,
 		message = message, arenaButton = buttonText }
 	notices[player] = status
 	event:FireClient(player, "state", status)
@@ -74,13 +76,13 @@ local function tryStart()
 	if booting or starting or closed or active then return end
 	local members = {}
 	if preview then
-		local count = Modes.enabled.ClassicDuo.requiredPlayers
+		local count = Modes.enabled[previewMode].requiredPlayers
 		for _, player in ipairs(Players:GetPlayers()) do
 			if player.Parent == Players and admitted[player] then table.insert(members, player) end
 			if #members == count then break end
 		end
 		if #members ~= count then return end
-		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), "ClassicDuo", settings.InitialPuzzleId, members)
+		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), previewMode, settings.InitialPuzzleId, members)
 	else
 		if not config then return end
 		for _, id in ipairs(config.userIds) do
@@ -122,7 +124,7 @@ local function admit(player)
 			return
 		end
 	elseif active then
-		sendStatus(player, "This preview already has two players.")
+		sendStatus(player, "This preview is already active.")
 		return
 	end
 	admitted[player] = true
@@ -133,7 +135,10 @@ local function admit(player)
 			LocalLauncher.move(player, if session then session.world.spawnPosition else Vector3.new(0, 9, 43))
 		end
 	end)
-	if not closed then sendStatus(player, "Waiting for your partner to arrive.") end
+	if not closed then
+		local mode = if preview then previewMode else config.mode
+		sendStatus(player, if mode == "Solo" then "Opening your studio…" else "Waiting for your partner to arrive.")
+	end
 	tryStart()
 end
 
@@ -159,7 +164,9 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 	elseif action == "arenaReturn" and not session and notices[player] and notices[player].arenaButton then
 		if preview and admitted[player] then
 			closed, starting = false, false
-			for member in pairs(admitted) do sendStatus(member, "Waiting for your partner to arrive.") end
+			for member in pairs(admitted) do
+				sendStatus(member, if previewMode == "Solo" then "Opening your studio…" else "Waiting for your partner to arrive.")
+			end
 			tryStart()
 		elseif not preview then
 			returnGroup({player}, "Returning to Mosaic Island…")
@@ -177,6 +184,7 @@ RunService.Heartbeat:Connect(function(dt) host:step(dt) end)
 
 if preview then
 	assert(Catalog.get(settings.InitialPuzzleId), "Invalid initial puzzle")
+	assert(previewMode == "Solo" or previewMode == "ClassicDuo", "Invalid Studio arena preview mode")
 elseif Handoff then
 	local ok, record
 	for attempt = 1, 3 do

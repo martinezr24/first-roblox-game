@@ -4,4 +4,5 @@ return table.freeze({
 	LobbyPlaceId = 0,
 	ArenaPlaceId = 0,
 	InitialPuzzleId = "CozyCat",
+	StudioArenaMode = "ClassicDuo", -- Use "Solo" to preview the arena with one client.
 })

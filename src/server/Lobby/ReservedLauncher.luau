@@ -12,8 +12,8 @@ function ReservedLauncher.new(settings, onFailure)
 	function self:get(player) return pending[player] end
 	function self:remove(player) pending[player] = nil end
 
-	function self:start(mode, members)
-		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, settings.InitialPuzzleId, members)
+	function self:start(mode, members, puzzleId)
+		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or settings.InitialPuzzleId, members)
 		if not MatchConfig.validate(config) then return false end
 		for _, player in ipairs(members) do
 			if player.Parent ~= Players or pending[player] then return false end
@@ -29,7 +29,7 @@ function ReservedLauncher.new(settings, onFailure)
 				failedPlayers[player] = nil
 				if pending[player] == config then
 					pending[player] = nil
-					if player.Parent == Players then onFailure(player) end
+					if player.Parent == Players then onFailure(player, config) end
 				end
 			end
 		end

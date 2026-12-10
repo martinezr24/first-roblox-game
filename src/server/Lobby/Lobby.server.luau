@@ -25,6 +25,7 @@ local localHost = LocalLauncher.new(event, settings.InitialPuzzleId, 4, function
 	return Vector3.new(500 + (slot - 1) * 240, 0, 0)
 end)
 local matchmaking
+local soloMenus = {}
 local function plazaPosition(player)
 	local number = math.abs(player.UserId)
 	return Island.spawn + Vector3.new(((number % 3) - 1) * 5, 0, (math.floor(number / 3) % 2) * 5)
@@ -39,7 +40,7 @@ local function onPlayer(player)
 	if player.Character then task.spawn(placeCharacter, player, player.Character) end
 end
 local function lobbyState(message)
-	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Follow the mosaic paths to Classic Duo." }
+	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Visit Solo Studio or Classic Duo." }
 end
 local function closeSession(session, leaving, message)
 	localHost:close(session)
@@ -50,22 +51,53 @@ local function closeSession(session, leaving, message)
 		end
 	end
 end
+local function soloState(menu)
+	return {
+		phase = "soloMenu", mode = "Solo", seat = 1, sessionId = 0, roundId = 0, puzzleId = "",
+		yourVote = menu.puzzleId, busy = menu.busy, message = menu.message,
+	}
+end
 local launcher = localHost
 if reserved then
-	launcher = require(script.Parent.ReservedLauncher).new(settings, function(player)
-		matchmaking:open(player, "ClassicDuo", "The arena could not open. Join the queue to try again.")
+	launcher = require(script.Parent.ReservedLauncher).new(settings, function(player, config)
+		if config.mode == "Solo" then
+			local menu = { puzzleId = config.puzzleId, message = "The studio could not open. Try again." }
+			soloMenus[player] = menu
+			event:FireClient(player, "state", soloState(menu))
+		else
+			matchmaking:open(player, "ClassicDuo", "The arena could not open. Join the queue to try again.")
+		end
 		matchmaking:refresh()
 	end)
 end
 matchmaking = Matchmaking.new(LocalQueue.new(), launcher, function(player, kind, data)
 	event:FireClient(player, kind, data)
+end, function(player)
+	return soloMenus[player] == nil
 end)
+
+local function canUsePrompt(player, prompt)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return player.Parent == Players and root and humanoid and humanoid.Health > 0
+		and (root.Position - prompt.Parent.Position).Magnitude <= prompt.MaxActivationDistance + 2
+end
+
 Island.prompt.Triggered:Connect(function(player)
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if player.Parent == Players and root and humanoid and humanoid.Health > 0
-		and (root.Position - Island.prompt.Parent.Position).Magnitude <= Island.prompt.MaxActivationDistance + 2 then
-		matchmaking:open(player, "ClassicDuo")
+	if canUsePrompt(player, Island.prompt) then matchmaking:open(player, "ClassicDuo") end
+end)
+Island.soloPrompt.Triggered:Connect(function(player)
+	if not canUsePrompt(player, Island.soloPrompt) or launcher:get(player) then return end
+	if soloMenus[player] then
+		event:FireClient(player, "state", soloState(soloMenus[player]))
+	elseif matchmaking:canOpenSolo(player) then
+		local menu = { puzzleId = settings.InitialPuzzleId }
+		soloMenus[player] = menu
+		event:FireClient(player, "state", soloState(menu))
+		matchmaking:refresh()
+	else
+		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Cancel your queue or invitation to open Solo Studio."))
 	end
 end)
 
@@ -74,6 +106,7 @@ Players.PlayerAdded:Connect(function(player)
 	matchmaking:refresh()
 end)
 Players.PlayerRemoving:Connect(function(player)
+	soloMenus[player] = nil
 	matchmaking:remove(player)
 	if reserved then launcher:remove(player) end
 	local session = localHost:get(player)
@@ -86,8 +119,31 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	local session = localHost:get(player)
 	if action == "sync" then
 		event:FireClient(player, "catalog", catalog)
-		event:FireClient(player, "state", if session then session:snapshot(player) else lobbyState())
-		if not session then event:FireClient(player, "queue", matchmaking:snapshot(player)) end
+		local menu = soloMenus[player]
+		event:FireClient(player, "state", if session then session:snapshot(player) elseif menu then soloState(menu) else lobbyState())
+		if not session and not menu then event:FireClient(player, "queue", matchmaking:snapshot(player)) end
+		return
+	end
+	local menu = soloMenus[player]
+	if menu then
+		if clientSessionId ~= 0 or menu.busy then return end
+		if action == "leave" then
+			soloMenus[player] = nil
+			event:FireClient(player, "state", lobbyState())
+			matchmaking:refresh()
+		elseif action == "soloStart" and type(value) == "string" and Catalog.get(value) then
+			if launcher:start("Solo", { player }, value) then
+				if reserved then
+					menu.busy, menu.puzzleId, menu.message = true, value, "Opening your studio…"
+					event:FireClient(player, "state", soloState(menu))
+				else
+					soloMenus[player] = nil
+				end
+			else
+				menu.puzzleId, menu.message = value, "All studios are busy. Try again in a moment."
+				event:FireClient(player, "state", soloState(menu))
+			end
+		end
 		return
 	end
 	if action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
@@ -97,7 +153,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	end
 	if not session or clientSessionId ~= session.id then return end
 	if action == "leave" then
-		closeSession(session, nil, "Your pair returned to Mosaic Island.")
+		closeSession(session, nil, if session.mode == "Solo" then "Welcome back to Mosaic Island." else "Your pair returned to Mosaic Island.")
 		matchmaking:refresh()
 		matchmaking:step()
 	else

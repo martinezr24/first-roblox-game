@@ -1,6 +1,6 @@
 # Duo Mosaic
 
-A cooperative 3D paint-by-number game. Players meet on Mosaic Island, join the Classic Duo queue, and choose a puzzle together in an arena.
+A 3D paint-by-number game. Visit Solo Studio on Mosaic Island to paint on your own, or join the Classic Duo queue to paint with a partner.
 
 ## Run the two Rojo projects
 
@@ -19,7 +19,15 @@ rojo build arena.project.json -o Arena.rbxl
 
 The default Rojo project is an alias for the lobby, so `rojo serve` still works. Use fresh test place files for the first sync. Existing saved places from before the split can contain a legacy `ServerScriptService.Server` folder. Check that only the new entry point runs before testing or publishing.
 
-## Test in Roblox Studio
+## Test Solo Studio in Roblox Studio
+
+1. Open the lobby project and press **Play**. Follow the west garden signs to the framed easel and use **Browse puzzles**. Use the difficulty filters to try **Cozy Cat** (Easy), **Bumble Bee** (Medium), and **Koi Pond** (Hard). Choose **Start painting** and confirm the arena opens without waiting for a partner.
+2. Walk across tiles using different colors. Confirm all puzzle colors are assigned to you, only matching tiles clear, and the percentage and elapsed timer update. Finish an Easy puzzle and check the overhead reveal and solo results. Replay it and verify the board and timer reset. Try **Choose another puzzle**, then **Return to plaza**.
+3. Run **Server & Clients** with three clients. Start Solo on one client and form a Classic Duo on the other two. Check that paint, progress, and completion stay in their own arenas. Return the solo player to the island while the duo keeps playing, then repeat with the duo returning first. While queued or responding to an invitation, the Solo Studio prompt should direct the player to clear that activity before opening the solo gallery.
+4. Use Studio's device emulator in portrait and landscape. Tap the Solo Studio prompt, scroll the gallery, change difficulty, start a round, and use the movement control and palette. Check that the percentage, clock, and completion actions stay readable on a small viewport.
+5. To test the standalone arena with one client, set `StudioArenaMode = "Solo"` in `PlaceConfig.luau` and open the arena project. The preview starts the configured `InitialPuzzleId` immediately. Restore `"ClassicDuo"` to preview the two-player flow.
+
+## Test Classic Duo in Roblox Studio
 
 1. **Lobby with two clients.** Choose **Server & Clients**, set **2 clients**, and press **Play**. From the arch, test a public queue match and a friend invitation. Cancel while the other player waits, try declining an invitation, then form a pair. Pick a puzzle, ready up, paint, and return both players to the plaza.
 2. **Lobby with four clients.** Form two pairs and choose different puzzles. Check that votes, paint, effects, and progress stay within each pair. Disconnect a queued player and confirm that they are removed. Disconnect a player in an arena and confirm that only its partner returns to the plaza.
@@ -29,16 +37,16 @@ The default Rojo project is an alias for the lobby, so `rojo serve` still works.
 ## Set up the Roblox places later
 
 1. Use Mosaic Island as the start place of one Roblox experience. In Studio, open the arena build and choose **File → Publish As**, select the same experience, and choose **Add as a new place**. Keep the experience private while you test. [Roblox place setup](https://create.roblox.com/docs/production/publishing/publish-games-and-places)
-2. In the Creator Dashboard, open the experience's **Places** page and copy each numeric **place ID**. Supply `LobbyPlaceId` and `ArenaPlaceId` in `src/server/Infrastructure/PlaceConfig.luau`. `InitialPuzzleId` is the case-sensitive puzzle module ID selected by default in the arena gallery. It must exist in both builds.
+2. In the Creator Dashboard, open the experience's **Places** page and copy each numeric **place ID**. Supply `LobbyPlaceId` and `ArenaPlaceId` in `src/server/Infrastructure/PlaceConfig.luau`. `InitialPuzzleId` is the case-sensitive puzzle module ID selected by default in the gallery and used by a Studio Solo arena preview. It must exist in both builds.
 3. Keep `Launcher = "Local"` for local development. When ready to test reserved servers, set `Launcher = "Reserved"`, rebuild both from the same revision, and publish each build to its designated place. Keep the start place set to the lobby. In the experience's place access settings, use **Secure within universe only** when available to require server-initiated teleportation to the arena. [Roblox place access and teleport settings](https://create.roblox.com/docs/projects/teleport)
 
 ## Match launch and admission
 
-The lobby owns invitations and the in-memory queue. Both launchers implement `get(player)` and `start(mode, members)`. A successful start claims each player before asynchronous work. The local launcher starts a painting session immediately. The reserved launcher writes an ephemeral admission record and uses that record's server-generated match ID as the reserved server ID. Synchronous and asynchronous teleport failures are handled, and locks guard against duplicate launch attempts. Queue tickets stay local. [Roblox reserved server routing](https://create.roblox.com/docs/projects/teleport-private-servers)
+The lobby owns invitations and the in-memory queue. Both launchers implement `get(player)` and `start(mode, members, puzzleId?)`. A successful start claims each player before asynchronous work. The local launcher starts a painting session immediately. The reserved launcher writes an ephemeral admission record and uses that record's server-generated match ID as the reserved server ID. Synchronous and asynchronous teleport failures are handled, and locks guard against duplicate launch attempts. Queue tickets stay local. [Roblox reserved server routing](https://create.roblox.com/docs/projects/teleport-private-servers)
 
 The arena looks up the record by its server's private server ID. The record contains a version, match ID, mode, initial puzzle, ordered user IDs, source and destination place IDs, and admission deadline. The arena checks Roblox's server-reported origin and verifies all participants before it atomically claims the record for its own job. The session never reads match configuration from client data or teleport payloads. The server sends a correlation nonce solely to identify outbound teleport failure callbacks. The admission record expires after two minutes and gameplay progress stays in the session. [Roblox MemoryStore hash maps](https://create.roblox.com/docs/cloud-services/memory-stores/hash-map)
 
-The shared mode registry derives player count from team count and team size. Solo, 2v2, three-player, and four-player entries are disabled descriptors. The Classic Duo gameplay handler powers both launchers. Future global matchmaking can replace the lobby queue with a distributed ticket and claim system while keeping the arena admission and gameplay interfaces.
+The shared mode registry derives player count from team count and team size. Solo launches with one player and the full palette. Classic Duo uses the queue, agreement, and a balanced color split. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Those round timestamps can support timed modes and records later. Progress is kept only for the session.
 
 Color assignments are calculated from the number of tiles per color. A color belongs exclusively to one player, so exact equality is not always possible; the original axolotl's dominant color produces a 49/25 split.
 
@@ -87,8 +95,8 @@ Use Studio's Move tool and Properties panel during Play to preview changes. To k
 - `src/server/Lobby/MosaicIsland.luau`: the island layout, lighting, plaza, Classic Duo landmark, and future destinations.
 - `src/server/Lobby/IslandGeometry.luau` and `IslandDecor.luau`: geometry, paths, signs, palette, and art props.
 - `src/server/Lobby/Lobby.server.luau`: the lobby entry point and launcher selection.
-- `src/server/Gameplay/PaintingSession.luau`: one pair’s server-authoritative choices, readiness, progress and painting.
-- `src/server/Gameplay/MosaicWorld.luau`: a separate arena and variable-size board for each pair; one surface GUI renders its numbers.
+- `src/server/Gameplay/PaintingSession.luau`: server-authoritative choices, readiness, timing, progress, and painting for Solo and Classic Duo.
+- `src/server/Gameplay/MosaicWorld.luau`: a separate arena and variable-size board for each session; one surface GUI renders its numbers.
 - `src/server/Arena/Arena.server.luau`: server admission, Studio preview, and return routing.
 - `src/server/Infrastructure/`: deployment settings, ephemeral handoff records, and teleport tracking.
 - `src/client/`: responsive `PuzzleGallery.luau`, camera, local presentation and settings. Gallery cards are a view of catalog entries and definitions; their thumbnails merge adjacent same-color pixels into rectangles to limit UI objects.

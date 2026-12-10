@@ -82,9 +82,10 @@ function Gallery.mount(parent, catalog, onAction)
 	local leave = button(root, "Return to plaza")
 	leave.Position, leave.Size = UDim2.new(0.68, 0, 1, -56), UDim2.new(0.32, -12, 0, 44)
 	leave.TextSize, leave.TextWrapped = 11, true
-	leave.Activated:Connect(function() onAction("leave") end)
+
 	local cards, names, filterButtons = {}, { [MYSTERY] = "Mystery puzzle" }, {}
 	local current, activeFilter = nil, "All"
+	local soloChoice, render
 	local function adjustLayout()
 		local width = list.AbsoluteSize.X
 		if width <= 0 then return end
@@ -105,9 +106,15 @@ function Gallery.mount(parent, catalog, onAction)
 	end
 	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(adjustLayout)
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
+	local function applyVisibility()
+		for id, card in pairs(cards) do
+			local available = id ~= MYSTERY or not current or current.mode ~= "Solo"
+			card.button.Visible = available and (activeFilter == "All" or card.difficulty == activeFilter)
+		end
+	end
 	local function setFilter(filter)
 		activeFilter = filter
-		for id, card in pairs(cards) do card.button.Visible = filter == "All" or (id ~= MYSTERY and card.difficulty == filter) end
+		applyVisibility()
 		for key, filterButton in pairs(filterButtons) do filterButton.BackgroundColor3 = if key == filter then Color3.fromRGB(190, 219, 195) else Color3.fromRGB(235, 241, 231) end
 		list.CanvasPosition = Vector2.zero
 		task.defer(updateCanvas)
@@ -138,7 +145,17 @@ function Gallery.mount(parent, catalog, onAction)
 		badge.Size = UDim2.new(1, -16, 0, 20)
 		cards[entry.id] = { button = cardButton, outline = outline, preview = preview, name = name, meta = meta, badge = badge, difficulty = entry.difficulty }
 		names[entry.id] = entry.name
-		cardButton.Activated:Connect(function() if current and current.seat ~= 0 then onAction("vote", entry.id) end end)
+		cardButton.Activated:Connect(function()
+			if not current or current.seat == 0 or current.busy then return end
+			if current.mode == "Solo" then
+				if puzzle then
+					soloChoice = entry.id
+					render()
+				end
+			else
+				onAction("vote", entry.id)
+			end
+		end)
 	end
 	for index, entry in ipairs(catalog) do
 		local puzzle = Catalog.get(entry.id)
@@ -147,11 +164,30 @@ function Gallery.mount(parent, catalog, onAction)
 	addCard({ id = MYSTERY, name = "Mystery puzzle", difficulty = "Mystery" }, #catalog + 1, nil)
 	local api = { root = root }
 	function api:update(data)
+		if data.mode == "Solo" and (not current or current.mode ~= "Solo" or current.sessionId ~= data.sessionId
+			or current.phase ~= data.phase or data.message) then
+			soloChoice = data.yourVote
+		end
 		current = data
-		local you = names[data.yourVote] or "—"
+		applyVisibility()
+		render()
+	end
+	function api:hide()
+		current = nil
+	end
+	render = function()
+		local data = current
+		local solo = data.mode == "Solo"
+		heading.Text = if solo then "Solo Studio" else "Choose your mosaic"
+		subtitle.Text = if solo then "Pick a puzzle and paint at your own pace." else "What will you create together?"
+		leave.Text = if data.phase == "soloMenu" then "Back to island" else "Return to plaza"
+		local choice = if solo then soloChoice else data.yourVote
+		local you = names[choice] or "—"
 		local partner = if data.active then names[data.partnerVote] or "—" else "Waiting for player"
 		local matched = data.active and data.yourVote ~= "" and data.yourVote == data.partnerVote
-		if data.seat == 0 then
+		if solo then
+			status.Text = data.message or ("Selected: " .. you)
+		elseif data.seat == 0 then
 			status.Text = "Watching: two players choose the next mosaic."
 		elseif matched then
 			status.Text = string.format("MATCHED!  %s\nYou: %s    •    Partner: %s", you, if data.yourReady then "Ready ✓" else "Not ready", if data.partnerReady then "Ready ✓" else "Not ready")
@@ -159,11 +195,11 @@ function Gallery.mount(parent, catalog, onAction)
 			status.Text = string.format("You: %s  ·  %s\nPartner: %s  ·  %s", you, if data.yourReady then "Ready" else "Not ready", partner, if data.partnerReady then "Ready" else "Not ready")
 		end
 		status.TextColor3 = if matched then SAGE else INK
-		ready.Text = if data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
-		ready.TextTransparency = if data.seat == 0 then 0.5 else 0
-		ready.BackgroundColor3 = if matched then Color3.fromRGB(190, 219, 195) else Color3.fromRGB(227, 236, 226)
+		ready.Text = if solo then (if data.busy then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
+		ready.TextTransparency = if data.seat == 0 or data.busy then 0.5 else 0
+		ready.BackgroundColor3 = if matched or solo then Color3.fromRGB(190, 219, 195) else Color3.fromRGB(227, 236, 226)
 		for id, card in pairs(cards) do
-			local mine, theirs = data.seat ~= 0 and id == data.yourVote, data.seat ~= 0 and data.active and id == data.partnerVote
+			local mine, theirs = data.seat ~= 0 and id == choice, not solo and data.seat ~= 0 and data.active and id == data.partnerVote
 			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(225, 232, 223)
 			card.outline.Thickness = if mine or theirs then 3 else 1
 			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Partner's pick" else ""
@@ -171,9 +207,15 @@ function Gallery.mount(parent, catalog, onAction)
 		end
 	end
 	ready.Activated:Connect(function()
-		if current and current.seat ~= 0 and (current.yourReady or (current.active and current.yourVote == current.partnerVote)) then
+		if not current or current.seat == 0 or current.busy then return end
+		if current.mode == "Solo" then
+			if soloChoice then onAction("soloStart", soloChoice) end
+		elseif current.yourReady or (current.active and current.yourVote == current.partnerVote) then
 			onAction("ready", not current.yourReady)
 		end
+	end)
+	leave.Activated:Connect(function()
+		if current and not current.busy then onAction("leave") end
 	end)
 	adjustLayout()
 	setFilter(activeFilter)

@@ -124,6 +124,7 @@ local function duoLandmark(parent, paths)
 end
 
 local function futureAreas(parent, paths, artwork)
+	local soloPrompt
 	for _, config in ipairs(RESERVES) do
 		local x, z, name, accent, style = table.unpack(config)
 		local site = G.group(parent, name)
@@ -134,9 +135,21 @@ local function futureAreas(parent, paths, artwork)
 		local position = Vector3.new(x, 5.29, z)
 		local frame = CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
 		Decor.destination(site, frame, style, accent, if style == "museum" then artwork[1] else artwork[2])
-		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name, "Future area", accent:Lerp(C.cream, 0.48), 40)
+		local isSolo = style == "easel"
+		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name,
+			if isSolo then "Choose a puzzle and paint" else "Future area", accent:Lerp(C.cream, 0.48), 40)
+		if isSolo then
+			local marker = G.disc(site, "SoloStudioMarker", (frame * CFrame.new(0, 0.58, -4)).Position, 3.2, 3.2, 1.1, C.lilac, true)
+			soloPrompt = Instance.new("ProximityPrompt")
+			soloPrompt.Name = "SoloStudioPrompt"
+			soloPrompt.ObjectText, soloPrompt.ActionText = "Solo Studio", "Browse puzzles"
+			soloPrompt.MaxActivationDistance = 11
+			soloPrompt.RequiresLineOfSight = false
+			soloPrompt.Parent = marker
+		end
 		Decor.plant(site, Vector3.new(x + 7.8, 5.1, z + 2), accent)
 	end
+	return soloPrompt
 end
 
 local function decorate(parent, artwork)
@@ -174,7 +187,7 @@ function Island.create()
 	local prompt = duoLandmark(G.group(model, "ClassicDuo"), paths)
 	local puzzles = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Puzzles")
 	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")) }
-	futureAreas(G.group(model, "FutureAreas"), paths, artwork)
+	local soloPrompt = futureAreas(G.group(model, "Destinations"), paths, artwork)
 	decorate(G.group(model, "GardenDecor"), artwork)
 	G.sign(model, "PlazaMapWest", Vector3.new(-15.5, 8.3, 8.5), "WEST GARDEN", "Solo Studio · Time Attack", C.cream, 24)
 	G.sign(model, "PlazaMapEast", Vector3.new(15.5, 8.3, 8.5), "EAST GARDEN", "Mosaic Battle · Leaderboards", C.cream, 24)
@@ -187,7 +200,7 @@ function Island.create()
 	spawn.Anchored, spawn.Neutral, spawn.Transparency = true, true, 1
 	spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = false, false, false
 	spawn.Parent = model
-	return { model = model, prompt = prompt, spawn = Vector3.new(0, 9, 16) }
+	return { model = model, prompt = prompt, soloPrompt = soloPrompt, spawn = Vector3.new(0, 9, 16) }
 end
 
 return Island

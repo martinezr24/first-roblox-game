@@ -20,7 +20,7 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 		return byPlayer[player]
 	end
 	function self:startConfigured(config, members)
-		if not MatchConfig.validate(config) or config.mode ~= "ClassicDuo"
+		if not MatchConfig.validate(config) or (config.mode ~= "ClassicDuo" and config.mode ~= "Solo")
 			or sessions[config.matchId] or #members ~= #config.userIds then return false end
 		for index, player in ipairs(members) do
 			if player.Parent ~= Players or byPlayer[player] or player.UserId ~= config.userIds[index] then return false end
@@ -37,11 +37,11 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 			byPlayer[player] = session
 			LocalLauncher.move(player, session.world.spawnPosition + Vector3.new((index - (#members + 1) / 2) * 8, 0, 0))
 		end
-		session:broadcast()
+		session:begin()
 		return true
 	end
-	function self:start(mode, members)
-		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, initialPuzzle, members), members)
+	function self:start(mode, members, puzzleId)
+		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or initialPuzzle, members), members)
 	end
 	function self:close(session)
 		if sessions[session.id] ~= session then return end

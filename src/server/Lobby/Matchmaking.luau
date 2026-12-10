@@ -1,17 +1,20 @@
 local Players = game:GetService("Players")
-local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig")).enabled
+local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig")).matchmaking
 local Parties = require(script.Parent.LobbyParties)
 local Matchmaking = {}
 
-function Matchmaking.new(queue, host, send)
+function Matchmaking.new(queue, host, send, isLobbyAvailable)
 	local parties = Parties.new()
 	local access, lastAction = {}, {}
 	local self = {}
 	local function inLobby(player)
-		return player.Parent == Players and not host:get(player)
+		return player.Parent == Players and not host:get(player) and isLobbyAvailable(player)
 	end
 	local function available(player)
 		return inLobby(player) and not queue:get(player) and not parties:get(player)
+	end
+	function self:canOpenSolo(player)
+		return available(player)
 	end
 	function self:snapshot(player, message)
 		local ticket, invite = queue:get(player), parties:get(player)

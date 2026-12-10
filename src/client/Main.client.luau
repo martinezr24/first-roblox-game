@@ -70,7 +70,7 @@ local function applyState(data)
 			-- Invalidate even a board binding that is still waiting for replication.
 			effects:clear()
 		end
-		if data.phase == "choose" or data.phase == "lobby" or data.phase == "arenaWait" then
+		if data.phase == "choose" or data.phase == "lobby" or data.phase == "arenaWait" or data.phase == "soloMenu" then
 			revealId += 1
 			hud:setReveal(false)
 			restoreCamera()
