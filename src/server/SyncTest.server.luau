@@ -1,1 +1,1 @@
-print("Rojo sync test: server script is running!")
+print("Hello Gio! Live synchronization works!")
