@@ -1,5 +1,6 @@
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local PuzzleGallery = require(script.Parent:WaitForChild("PuzzleGallery"))
 local HUD = {}
 local INK, PAPER = Color3.fromRGB(70, 68, 78), Color3.fromRGB(255, 252, 247)
 local function make(class, properties, parent)
@@ -43,21 +44,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local palette = make("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1 }, bottom)
 	local paletteLayout = make("UIGridLayout", { CellSize = UDim2.new(0.2, -4, 1, 0), CellPadding = UDim2.fromOffset(4, 0), SortOrder = Enum.SortOrder.LayoutOrder }, palette)
 	local change = button(bottom, "Choose another puzzle", UDim2.new(0, 8, 0, 65), UDim2.new(1, -16, 0, 30))
-	local chooser = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.9, 0.88), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(430, 500) }, chooser) round(chooser, 16)
-	label(chooser, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 25), "Choose your mosaic", Enum.Font.GothamBold, 17)
-	local chooseStatus = label(chooser, UDim2.fromOffset(12, 36), UDim2.new(1, -24, 0, 38), "", Enum.Font.Gotham, 12)
-	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(12, 78), Size = UDim2.new(1, -24, 1, -133), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4 }, chooser)
-	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, list)
-	local ready = button(chooser, "Ready", UDim2.new(0, 12, 1, -46), UDim2.new(1, -24, 0, 34))
-	local options, names = {}, {}
-	for index, entry in ipairs(catalog) do
-		names[entry.id] = entry.name
-		local option = button(list, entry.name .. "  •  " .. entry.difficulty .. "  " .. entry.width .. "×" .. entry.height, UDim2.new(), UDim2.new(1, -6, 0, 34))
-		option.LayoutOrder = index
-		options[entry.id] = option
-		option.Activated:Connect(function() onAction("vote", entry.id) end)
-	end
+	local gallery = PuzzleGallery.mount(gui, catalog, onAction)
 	local results = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.new(0.84, 0, 0, 230), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, gui)
 	make("UISizeConstraint", { MaxSize = Vector2.new(380, 230) }, results) round(results, 14)
 	label(results, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 24), "Mosaic complete!", Enum.Font.GothamBold, 16)
@@ -103,18 +90,12 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	function api:update(data, puzzle)
 		current, currentPuzzle = data, puzzle
 		local selecting = data.phase == "choose"
-		chooser.Visible = selecting and not reveal
+		gallery.root.Visible = selecting and not reveal
 		panel.Visible = not selecting and not reveal
 		bottom.Visible = data.phase == "playing" and not reveal
 		results.Visible = data.phase == "complete" and data.seat ~= 0 and not reveal
 		if selecting then
-			local yourName, partnerName = names[data.yourVote] or "—", names[data.partnerVote] or "—"
-			if data.seat == 0 then chooseStatus.Text = "Watching: two players are choosing."
-			elseif not data.active then chooseStatus.Text = "Waiting for a second player. Choose a puzzle while you wait."
-			else chooseStatus.Text = "You: " .. yourName .. (if data.yourReady then " ✓" else "") .. "\nPartner: " .. partnerName .. (if data.partnerReady then " ✓" else "") end
-			for id, option in pairs(options) do option.BackgroundColor3 = if id == data.yourVote then Color3.fromRGB(192, 220, 198) else Color3.fromRGB(238, 241, 232) end
-			ready.Text = if data.yourReady then "Not ready" else "Ready when we match"
-			ready.TextTransparency = if data.seat == 0 then 0.5 else 0
+			gallery:update(data)
 			confetti:ClearAllChildren()
 			return
 		end
@@ -146,7 +127,6 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			if displayedRound ~= data.roundId then displayedRound = data.roundId celebrate() end
 		elseif data.phase ~= "complete" then confetti:ClearAllChildren() end
 	end
-	ready.Activated:Connect(function() if current and current.seat ~= 0 then onAction("ready", not current.yourReady) end end)
 	change.Activated:Connect(function() if current and current.seat ~= 0 then onAction("choose") end end)
 	replay.Activated:Connect(function() if current and current.seat ~= 0 and current.active then onAction("replay") end end)
 	choose.Activated:Connect(function() if current and current.seat ~= 0 then onAction("choose") end end)

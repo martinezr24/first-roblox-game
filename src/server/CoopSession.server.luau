@@ -9,6 +9,9 @@ local ColorBalance = require(shared:WaitForChild("ColorBalance"))
 local world = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicWorld")).create()
 local catalog = Catalog.list()
 assert(#catalog > 0, "No valid puzzles found in Shared/Puzzles")
+local MYSTERY_VOTE = "__DUO_MYSTERY__"
+assert(not Catalog.get(MYSTERY_VOTE), "Reserved mystery vote conflicts with a puzzle module")
+local random = Random.new()
 local defaultId = catalog[1].id
 local seats = { { done = 0, vote = defaultId, ready = false }, { done = 0, vote = defaultId, ready = false } }
 local phase, roundId, puzzleId = "choose", 0, nil
@@ -134,17 +137,29 @@ event.OnServerEvent:Connect(function(player, action, value)
 		event:FireClient(player, "state", snapshot(player))
 		return
 	end
+	if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" then return end
 	local now = os.clock()
-	if lastAction[player] and now - lastAction[player] < 0.12 then return end
-	lastAction[player] = now
+	local actionTimes = lastAction[player]
+	if not actionTimes then
+		actionTimes = {}
+		lastAction[player] = actionTimes
+	end
+	if actionTimes[action] and now - actionTimes[action] < 0.12 then return end
+	actionTimes[action] = now
 	local slot = seatFor(player)
 	if not slot then return end
-	if phase == "choose" and action == "vote" and type(value) == "string" and Catalog.get(value) then
+	if phase == "choose" and action == "vote" and type(value) == "string" and (value == MYSTERY_VOTE or Catalog.get(value)) then
 		if seats[slot].vote ~= value then seats[slot].vote = value resetReady() end
 		broadcast()
 	elseif phase == "choose" and action == "ready" and type(value) == "boolean" then
 		seats[slot].ready = value
-		if bothPresent() and seats[1].ready and seats[2].ready and seats[1].vote == seats[2].vote then startRound(seats[1].vote) else broadcast() end
+		if bothPresent() and seats[1].ready and seats[2].ready and seats[1].vote == seats[2].vote then
+			local choice = seats[1].vote
+			if choice == MYSTERY_VOTE then choice = catalog[random:NextInteger(1, #catalog)].id end
+			startRound(choice)
+		else
+			broadcast()
+		end
 	elseif phase == "playing" and action == "select" and type(value) == "string" and setLookup[slot][value] and remaining[value] > 0 then
 		seats[slot].selected = value
 		broadcast()
