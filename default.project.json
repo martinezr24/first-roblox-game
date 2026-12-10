@@ -1,16 +1,31 @@
 {
-  "name": "MyFirstGame",
+  "name": "Mosaic Island",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Gameplay": {
+        "$path": "src/server/Gameplay"
+      },
+      "Infrastructure": {
+        "$path": "src/server/Infrastructure"
+      },
+      "Lobby": {
+        "$path": "src/server/Lobby"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client",
+          "PlaceMenu": {
+            "$path": "src/clientLobby/MatchmakingMenu.luau"
+          }
+        }
       }
     }
   }

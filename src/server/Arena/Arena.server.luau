@@ -1,0 +1,198 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Catalog = require(Shared.PuzzleCatalog)
+local Modes = require(Shared.ModeConfig)
+local server = script.Parent.Parent
+local MatchConfig = require(server.Gameplay.MatchConfig)
+local LocalLauncher = require(server.Gameplay.LocalLauncher)
+local settings = require(server.Infrastructure.PlaceConfig)
+local preview = RunService:IsStudio()
+local legalDestination = settings.ArenaPlaceId == game.PlaceId and settings.LobbyPlaceId > 0
+	and settings.LobbyPlaceId ~= game.PlaceId and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+local Handoff, Transfer
+if not preview and legalDestination then
+	Handoff = require(server.Infrastructure.MatchHandoff)
+	Transfer = require(server.Infrastructure.TeleportTransfer)
+end
+
+local stage = Instance.new("SpawnLocation")
+stage.Name = "ArenaArrival"
+stage.Size = Vector3.new(22, 1, 13)
+stage.Position = Vector3.new(0, 4.55, 43)
+stage.Color = Color3.fromRGB(207, 226, 204)
+stage.Anchored, stage.Neutral, stage.Parent = true, true, workspace
+
+local remotes = Instance.new("Folder")
+remotes.Name = "MosaicRemotes"
+local event = Instance.new("RemoteEvent")
+event.Name, event.Parent = "Session", remotes
+local host = LocalLauncher.new(event, settings.InitialPuzzleId, 1, function() return Vector3.zero end)
+local config, active
+local booting, starting, closed = true, false, false
+local notices, admitted = {}, {}
+
+local function sendStatus(player, message, buttonText)
+	local status = { phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "",
+		message = message, arenaButton = buttonText }
+	notices[player] = status
+	event:FireClient(player, "state", status)
+end
+
+local function returnGroup(members, message)
+	if #members == 0 then return end
+	for _, player in ipairs(members) do
+		LocalLauncher.move(player, Vector3.new(0, 9, 43))
+		sendStatus(player, message, if preview then "Start another preview" else nil)
+	end
+	if preview then return end
+	local function failed(player, reason)
+		warn("Arena return failed", player.UserId, reason)
+		sendStatus(player, "The lobby could not open. Try returning again.", "Return to plaza")
+	end
+	if not Transfer.send(settings.LobbyPlaceId, members, nil, failed) then
+		for _, player in ipairs(members) do failed(player, "Return unavailable") end
+	end
+end
+
+local function finish(leaving, message)
+	if closed then return end
+	closed = true
+	if active then
+		host:close(active)
+		active = nil
+	end
+	local members = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= leaving and admitted[player] then table.insert(members, player) end
+	end
+	returnGroup(members, message)
+end
+
+local function tryStart()
+	if booting or starting or closed or active then return end
+	local members = {}
+	if preview then
+		local count = Modes.enabled.ClassicDuo.requiredPlayers
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Parent == Players and admitted[player] then table.insert(members, player) end
+			if #members == count then break end
+		end
+		if #members ~= count then return end
+		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), "ClassicDuo", settings.InitialPuzzleId, members)
+	else
+		if not config then return end
+		for _, id in ipairs(config.userIds) do
+			local player = Players:GetPlayerByUserId(id)
+			if not player or not admitted[player] then return end
+			table.insert(members, player)
+		end
+	end
+	starting = true
+	if not preview then
+		local ok, record = pcall(Handoff.claim, config.matchId, game.JobId)
+		if not ok or not MatchConfig.validate(record) or record.jobId ~= game.JobId
+			or record.matchId ~= config.matchId or record.arenaPlaceId ~= game.PlaceId
+			or record.lobbyPlaceId ~= settings.LobbyPlaceId or closed then
+			finish(nil, "The match could not be verified. Returning to Mosaic Island.")
+			return
+		end
+		config = record
+	end
+	if not host:startConfigured(config, members) then
+		finish(nil, "The match could not start.")
+		return
+	end
+	active = host:get(members[1])
+	starting = false
+end
+
+local function admit(player)
+	if admitted[player] or player.Parent ~= Players then return end
+	if not preview then
+		local origin = player:GetJoinData()
+		if not config or not MatchConfig.contains(config, player.UserId)
+			or origin.SourcePlaceId ~= settings.LobbyPlaceId or origin.SourceGameId ~= game.GameId then
+			player:Kick("Open Classic Duo from Mosaic Island to enter an arena.")
+			return
+		end
+		if closed or active then
+			returnGroup({player}, "This match has ended. Returning to Mosaic Island.")
+			return
+		end
+	elseif active then
+		sendStatus(player, "This preview already has two players.")
+		return
+	end
+	admitted[player] = true
+	player.RespawnLocation = stage
+	player.CharacterAdded:Connect(function(character)
+		if character:WaitForChild("HumanoidRootPart", 10) and player.Character == character then
+			local session = host:get(player)
+			LocalLauncher.move(player, if session then session.world.spawnPosition else Vector3.new(0, 9, 43))
+		end
+	end)
+	if not closed then sendStatus(player, "Waiting for your partner to arrive.") end
+	tryStart()
+end
+
+Players.PlayerAdded:Connect(function(player)
+	if not booting then admit(player) end
+end)
+Players.PlayerRemoving:Connect(function(player)
+	local wasAdmitted = admitted[player]
+	admitted[player], notices[player] = nil, nil
+	if wasAdmitted and (host:get(player) or not preview) then
+		finish(player, "Your partner left. Returning to Mosaic Island.")
+	elseif preview and wasAdmitted then
+		task.defer(tryStart)
+	end
+end)
+event.OnServerEvent:Connect(function(player, action, value, sessionId)
+	local session = host:get(player)
+	if action == "sync" then
+		event:FireClient(player, "catalog", Catalog.list())
+		event:FireClient(player, "state", if session then session:snapshot(player) else notices[player] or {
+			phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "", message = "Opening the arena…",
+		})
+	elseif action == "arenaReturn" and not session and notices[player] and notices[player].arenaButton then
+		if preview and admitted[player] then
+			closed, starting = false, false
+			for member in pairs(admitted) do sendStatus(member, "Waiting for your partner to arrive.") end
+			tryStart()
+		elseif not preview then
+			returnGroup({player}, "Returning to Mosaic Island…")
+		end
+	elseif session and sessionId == session.id then
+		if action == "leave" then
+			finish(nil, if preview then "Arena preview ended." else "Returning to Mosaic Island…")
+		else
+			session:action(player, action, value)
+		end
+	end
+end)
+remotes.Parent = Shared.Parent
+RunService.Heartbeat:Connect(function(dt) host:step(dt) end)
+
+if preview then
+	assert(Catalog.get(settings.InitialPuzzleId), "Invalid initial puzzle")
+elseif Handoff then
+	local ok, record
+	for attempt = 1, 3 do
+		ok, record = pcall(Handoff.read, game.PrivateServerId)
+		if ok then break end
+		if attempt < 3 then task.wait(attempt) end
+	end
+	if ok and MatchConfig.validate(record) and not record.canceled and record.matchId == game.PrivateServerId
+		and record.lobbyPlaceId == settings.LobbyPlaceId and record.arenaPlaceId == game.PlaceId
+		and type(record.expiresAt) == "number" and record.expiresAt > os.time()
+		and (not record.jobId or record.jobId == game.JobId) then config = record end
+end
+booting = false
+for _, player in ipairs(Players:GetPlayers()) do admit(player) end
+if not preview then
+	task.delay(45, function()
+		if not active then finish(nil, "Your partner did not arrive. Returning to Mosaic Island.") end
+	end)
+end

@@ -29,6 +29,10 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(126, 179, 149), BorderSizePixel = 0 }, track) round(fill, 5)
 	local soundButton = button(panel, "Sound: on", UDim2.new(0, 14, 0, 108), UDim2.new(0.5, -18, 0, 27)) soundButton.TextSize = 11
 	local effectsButton = button(panel, "Effects: full", UDim2.new(0.5, 4, 0, 108), UDim2.new(0.5, -18, 0, 27)) effectsButton.TextSize = 11
+	local arenaReturn = button(gui, "Return to plaza", UDim2.new(0.5, 0, 0, 162), UDim2.fromOffset(230, 44))
+	arenaReturn.AnchorPoint = Vector2.new(0.5, 0)
+	arenaReturn.Visible = false
+	arenaReturn.Activated:Connect(function() onAction("arenaReturn") end)
 	local confetti = make("Frame", { Name = "LocalConfetti", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Active = false }, gui)
 	local soundEnabled, reduced = true, false
 	local function settingsChanged()
@@ -96,6 +100,16 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		panel.Visible = not selecting and not reveal
 		bottom.Visible = data.phase == "playing" and not reveal
 		results.Visible = data.phase == "complete" and data.seat ~= 0 and not reveal
+		arenaReturn.Visible = data.phase == "arenaWait" and data.arenaButton ~= nil
+		arenaReturn.Text = data.arenaButton or "Return to plaza"
+		if data.phase == "arenaWait" then
+			title.Text = "CLASSIC DUO ARENA"
+			message.Text = data.message or ""
+			progress.Text, individual.Text = "", ""
+			fill.Size = UDim2.fromScale(0, 1)
+			confetti:ClearAllChildren()
+			return
+		end
 		if data.phase == "lobby" then
 			title.Text = "MOSAIC ISLAND"
 			message.Text = data.message or "Find a partner at Classic Duo."

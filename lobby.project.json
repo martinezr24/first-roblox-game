@@ -1,0 +1,32 @@
+{
+  "name": "Mosaic Island",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Gameplay": {
+        "$path": "src/server/Gameplay"
+      },
+      "Infrastructure": {
+        "$path": "src/server/Infrastructure"
+      },
+      "Lobby": {
+        "$path": "src/server/Lobby"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client",
+          "PlaceMenu": {
+            "$path": "src/clientLobby/MatchmakingMenu.luau"
+          }
+        }
+      }
+    }
+  }
+}

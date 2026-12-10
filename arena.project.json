@@ -1,0 +1,32 @@
+{
+  "name": "Duo Mosaic Arena",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Gameplay": {
+        "$path": "src/server/Gameplay"
+      },
+      "Infrastructure": {
+        "$path": "src/server/Infrastructure"
+      },
+      "Arena": {
+        "$path": "src/server/Arena"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client",
+          "PlaceMenu": {
+            "$path": "src/clientArena/PlaceMenu.luau"
+          }
+        }
+      }
+    }
+  }
+}

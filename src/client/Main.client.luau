@@ -7,7 +7,7 @@ local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local MosaicHUD = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicHUD"))
 local MosaicEffects = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicEffects"))
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
-local MatchmakingMenu = require(script.Parent:WaitForChild("Modules"):WaitForChild("MatchmakingMenu"))
+local MatchmakingMenu = require(script.Parent:WaitForChild("PlaceMenu"))
 local matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
 	event:FireServer(action, value)
 end)
@@ -70,7 +70,7 @@ local function applyState(data)
 			-- Invalidate even a board binding that is still waiting for replication.
 			effects:clear()
 		end
-		if data.phase == "choose" or data.phase == "lobby" then
+		if data.phase == "choose" or data.phase == "lobby" or data.phase == "arenaWait" then
 			revealId += 1
 			hud:setReveal(false)
 			restoreCamera()

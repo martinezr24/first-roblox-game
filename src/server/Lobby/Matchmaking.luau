@@ -1,5 +1,5 @@
 local Players = game:GetService("Players")
-local Modes = require(script.Parent.ModeConfig)
+local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig")).enabled
 local Parties = require(script.Parent.LobbyParties)
 local Matchmaking = {}
 
@@ -41,10 +41,10 @@ function Matchmaking.new(queue, host, send)
 	local function notify(player, message)
 		if inLobby(player) then send(player, "queue", self:snapshot(player, message)) end
 	end
-	function self:open(player, mode)
+	function self:open(player, mode, message)
 		if inLobby(player) and Modes[mode] then
 			access[player] = mode
-			send(player, "queueOpen", self:snapshot(player))
+			send(player, "queueOpen", self:snapshot(player, message))
 		end
 	end
 	function self:remove(player)

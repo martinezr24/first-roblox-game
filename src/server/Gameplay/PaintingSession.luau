@@ -11,11 +11,13 @@ local random = Random.new()
 local catalog = Catalog.list()
 assert(#catalog > 0 and not Catalog.get(MYSTERY), "Puzzle catalog is empty or uses the reserved mystery name")
 
-function PaintingSession.new(id, origin, first, second, event)
+function PaintingSession.new(config, origin, members, event)
+	local id = config.matchId
+	local first, second = members[1], members[2]
 	local self = { id = id, origin = origin, players = { first, second }, phase = "choose", roundId = 0 }
 	local world = MosaicWorld.create(origin, id)
 	self.world = world
-	local defaultId = catalog[1].id
+	local defaultId = config.puzzleId
 	local seats = { { player = first, done = 0, vote = defaultId, ready = false }, { player = second, done = 0, vote = defaultId, ready = false } }
 	local puzzleId, puzzle, state, sets, totals, setLookup, remaining, colors
 	local contributions, contributorNames, lastAction = {}, {}, {}
