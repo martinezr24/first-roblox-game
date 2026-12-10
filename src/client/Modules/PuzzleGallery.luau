@@ -78,7 +78,11 @@ function Gallery.mount(parent, catalog, onAction)
 	local status = text(root, "Waiting for players...", 12)
 	status.Position, status.Size, status.TextWrapped = UDim2.new(0, 16, 1, -111), UDim2.new(1, -32, 0, 46), true
 	local ready = button(root, "Ready")
-	ready.Position, ready.Size = UDim2.new(0, 12, 1, -56), UDim2.new(1, -24, 0, 44)
+	ready.Position, ready.Size = UDim2.new(0, 12, 1, -56), UDim2.new(0.68, -16, 0, 44)
+	local leave = button(root, "Return to plaza")
+	leave.Position, leave.Size = UDim2.new(0.68, 0, 1, -56), UDim2.new(0.32, -12, 0, 44)
+	leave.TextSize, leave.TextWrapped = 11, true
+	leave.Activated:Connect(function() onAction("leave") end)
 	local cards, names, filterButtons = {}, { [MYSTERY] = "Mystery puzzle" }, {}
 	local current, activeFilter = nil, "All"
 	local function adjustLayout()

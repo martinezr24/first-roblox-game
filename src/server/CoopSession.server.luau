@@ -1,207 +1,142 @@
--- One server-authoritative pair and one shared round at a time.
+-- Lobby composition and session routing. Membership is assigned by the server.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local shared = ReplicatedStorage:WaitForChild("Shared")
-local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
-local PuzzleState = require(shared:WaitForChild("PuzzleState"))
-local ColorBalance = require(shared:WaitForChild("ColorBalance"))
-local world = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicWorld")).create()
+local Catalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
+local Island = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicIsland")).create()
+local modules = script.Parent:WaitForChild("Modules")
+local PaintingSession = require(modules.PaintingSession)
+local LocalQueue = require(modules.LocalQueue)
+local Matchmaking = require(modules.Matchmaking)
 local catalog = Catalog.list()
-assert(#catalog > 0, "No valid puzzles found in Shared/Puzzles")
-local MYSTERY_VOTE = "__DUO_MYSTERY__"
-assert(not Catalog.get(MYSTERY_VOTE), "Reserved mystery vote conflicts with a puzzle module")
-local random = Random.new()
-local defaultId = catalog[1].id
-local seats = { { done = 0, vote = defaultId, ready = false }, { done = 0, vote = defaultId, ready = false } }
-local phase, roundId, puzzleId = "choose", 0, nil
-local puzzle, state, sets, totals, setLookup, remaining, colors
-local contributions, contributorNames = {}, {}
-local roundTime, completionTime, elapsed = 0, nil, 0
-local params = RaycastParams.new()
-params.FilterType = Enum.RaycastFilterType.Include
-local lastAction = {}
 local remotes = Instance.new("Folder")
 remotes.Name = "MosaicRemotes"
 local event = Instance.new("RemoteEvent")
 event.Name, event.Parent = "Session", remotes
-
-local function seatFor(player)
-	for i = 1, 2 do if seats[i].player == player then return i end end
+local byPlayer, sessions, occupiedSlots = {}, {}, {}
+local nextSessionId, elapsed = 0, 0
+local MAX_SESSIONS = 4
+local function freeSlot()
+	for i = 1, MAX_SESSIONS do if not occupiedSlots[i] then return i end end
 	return nil
 end
-local function bothPresent() return seats[1].player ~= nil and seats[2].player ~= nil end
-local function nextColor(slot)
-	if not sets then return "" end
-	for _, key in ipairs(sets[slot]) do if remaining[key] > 0 then return key end end
-	return ""
+local function plazaPosition(player)
+	local number = math.abs(player.UserId)
+	return Island.spawn + Vector3.new(((number % 3) - 1) * 5, 0, (math.floor(number / 3) % 2) * 5)
 end
-local function tileUnder(player)
+local function placePlayer(player, position)
 	local character = player and player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not root or not humanoid or humanoid.Health <= 0 or humanoid.FloorMaterial == Enum.Material.Air then return nil end
-	local hit = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), params)
-	return hit and hit.Instance or nil
-end
-local function snapshot(player)
-	local slot = seatFor(player)
-	local partner = slot and seats[3 - slot].player or nil
-	local scores = {}
-	for userId, count in pairs(contributions) do table.insert(scores, { name = contributorNames[userId] or "Player", count = count, userId = userId }) end
-	table.sort(scores, function(a, b) if a.count == b.count then return a.userId < b.userId end return a.count > b.count end)
-	return {
-		phase = phase, puzzleId = puzzleId or "", roundId = roundId,
-		seat = slot or 0, assigned = slot and sets and sets[slot] or {},
-		selected = slot and seats[slot].selected or "", individual = contributions[player.UserId] or 0,
-		partnerName = partner and partner.DisplayName or "", partnerIndividual = partner and (contributions[partner.UserId] or 0) or 0,
-		setDone = slot and seats[slot].done or 0, setTotal = slot and totals and totals[slot] or 0,
-		completed = state and state.completed or 0, total = state and state.total or 0,
-		active = bothPresent(), finished = phase == "complete", remaining = remaining or {},
-		completionTime = completionTime or 0, scores = scores,
-		yourVote = slot and seats[slot].vote or "", partnerVote = slot and seats[3 - slot].vote or "",
-		yourReady = slot and seats[slot].ready or false, partnerReady = slot and seats[3 - slot].ready or false,
-	}
-end
-local function broadcast(excluded)
-	if not remotes.Parent then return end
-	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= excluded then event:FireClient(player, "state", snapshot(player)) end
+	if root then
+		character:PivotTo(CFrame.lookAt(position, position + Vector3.new(0, 0, -1)))
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end
 end
-local function fillSeats(leaving)
-	for _, candidate in ipairs(Players:GetPlayers()) do
-		if candidate ~= leaving and not seatFor(candidate) then
-			for i = 1, 2 do
-				if not seats[i].player then
-					seats[i].player, seats[i].ready = candidate, false
-					seats[i].selected = nextColor(i)
-					break
-				end
-			end
+local function placeCharacter(player, character)
+	if not character:WaitForChild("HumanoidRootPart", 10) or player.Character ~= character then return end
+	local session = byPlayer[player]
+	placePlayer(player, if session then session.world.spawnPosition else plazaPosition(player))
+end
+local function onPlayer(player)
+	player.CharacterAdded:Connect(function(character) placeCharacter(player, character) end)
+	if player.Character then task.spawn(placeCharacter, player, player.Character) end
+end
+local function lobbyState(message)
+	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Follow the mosaic paths to Classic Duo." }
+end
+local function closeSession(session, leaving, message)
+	if not sessions[session.id] then return end
+	sessions[session.id] = nil
+	occupiedSlots[session.slot] = nil
+	for _, member in ipairs(session.players) do
+		if byPlayer[member] == session then byPlayer[member] = nil end
+	end
+	-- Clear membership first so respawns and later inputs cannot reach this session.
+	for _, member in ipairs(session.players) do
+		if member ~= leaving and member.Parent == Players then
+			placePlayer(member, plazaPosition(member))
+			event:FireClient(member, "state", lobbyState(message))
 		end
 	end
+	session:destroy()
 end
-local function resetReady() for i = 1, 2 do seats[i].ready = false end end
-Players.PlayerAdded:Connect(function() fillSeats() broadcast() end)
-Players.PlayerRemoving:Connect(function(player)
-	local slot = seatFor(player)
-	if slot then
-		seats[slot].player, seats[slot].selected, seats[slot].ignore = nil, nil, nil
-		resetReady()
-	end
-	lastAction[player] = nil
-	fillSeats(player)
-	broadcast(player)
+-- Session-host interface. A future reserved-server host can replace this adapter.
+local host = {}
+function host:get(player)
+	return byPlayer[player]
+end
+function host:start(mode, members)
+	-- PaintingSession currently supports Classic Duo only.
+	if mode ~= "ClassicDuo" or #members ~= 2 then return false end
+	local first, second = members[1], members[2]
+	if first == second or byPlayer[first] or byPlayer[second] or first.Parent ~= Players or second.Parent ~= Players then return false end
+	local slot = freeSlot()
+	if not slot then return false end
+	nextSessionId += 1
+	local session = PaintingSession.new(nextSessionId, Vector3.new(500 + (slot - 1) * 240, 0, 0), first, second, event)
+	session.slot = slot
+	occupiedSlots[slot], sessions[session.id] = true, session
+	byPlayer[first], byPlayer[second] = session, session
+	placePlayer(first, session.world.spawnPosition + Vector3.new(-4, 0, 0))
+	placePlayer(second, session.world.spawnPosition + Vector3.new(4, 0, 0))
+	session:broadcast()
+	return true
+end
+
+local matchmaking = Matchmaking.new(LocalQueue.new(), host, function(player, kind, data)
+	event:FireClient(player, kind, data)
 end)
-fillSeats()
+Island.prompt.Triggered:Connect(function(player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if player.Parent == Players and root and humanoid and humanoid.Health > 0
+		and (root.Position - Island.prompt.Parent.Position).Magnitude <= Island.prompt.MaxActivationDistance + 2 then
+		matchmaking:open(player, "ClassicDuo")
+	end
+end)
 
-local function startRound(id)
-	local definition = Catalog.get(id)
-	if not definition then return end
-	puzzle, puzzleId = definition, id
-	state = PuzzleState.new(puzzle)
-	sets, totals = ColorBalance.partition(puzzle)
-	remaining, colors, setLookup = {}, {}, { {}, {} }
-	for _, entry in ipairs(puzzle.colors) do remaining[entry.key], colors[entry.key] = 0, entry.color end
-	for _, row in ipairs(puzzle.rows) do
-		for column = 1, puzzle.width do
-			local key = string.sub(row, column, column)
-			if remaining[key] then remaining[key] += 1 end
-		end
-	end
-	for i = 1, 2 do for _, key in ipairs(sets[i]) do setLookup[i][key] = true end end
-	contributions, contributorNames, roundTime, completionTime = {}, {}, 0, nil
-	roundId += 1
-	world:build(puzzle, roundId)
-	params.FilterDescendantsInstances = { world.tiles }
-	for i = 1, 2 do
-		seats[i].done, seats[i].selected, seats[i].ready = 0, nextColor(i), false
-		seats[i].ignore = tileUnder(seats[i].player)
-	end
-	phase = "playing"
-	broadcast()
-end
-local function choosePhase(replay)
-	phase = "choose"
-	resetReady()
-	if replay and puzzleId then
-		seats[1].vote, seats[2].vote = puzzleId, puzzleId
-	end
-	broadcast()
-end
+Players.PlayerAdded:Connect(function(player)
+	onPlayer(player)
+	matchmaking:refresh()
+end)
+Players.PlayerRemoving:Connect(function(player)
+	matchmaking:remove(player)
+	local session = byPlayer[player]
+	if session then closeSession(session, player, "Your partner left. Find a new partner at Classic Duo.") end
+	task.defer(matchmaking.refresh, matchmaking)
+end)
+for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
 
-event.OnServerEvent:Connect(function(player, action, value)
+event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
+	local session = byPlayer[player]
 	if action == "sync" then
 		event:FireClient(player, "catalog", catalog)
-		event:FireClient(player, "state", snapshot(player))
+		event:FireClient(player, "state", if session then session:snapshot(player) else lobbyState())
+		if not session then event:FireClient(player, "queue", matchmaking:snapshot(player)) end
 		return
 	end
-	if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" then return end
-	local now = os.clock()
-	local actionTimes = lastAction[player]
-	if not actionTimes then
-		actionTimes = {}
-		lastAction[player] = actionTimes
+	if action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
+		or action == "partyAccept" or action == "partyDecline" then
+		matchmaking:action(player, action, value)
+		return
 	end
-	if actionTimes[action] and now - actionTimes[action] < 0.12 then return end
-	actionTimes[action] = now
-	local slot = seatFor(player)
-	if not slot then return end
-	if phase == "choose" and action == "vote" and type(value) == "string" and (value == MYSTERY_VOTE or Catalog.get(value)) then
-		if seats[slot].vote ~= value then seats[slot].vote = value resetReady() end
-		broadcast()
-	elseif phase == "choose" and action == "ready" and type(value) == "boolean" then
-		seats[slot].ready = value
-		if bothPresent() and seats[1].ready and seats[2].ready and seats[1].vote == seats[2].vote then
-			local choice = seats[1].vote
-			if choice == MYSTERY_VOTE then choice = catalog[random:NextInteger(1, #catalog)].id end
-			startRound(choice)
-		else
-			broadcast()
-		end
-	elseif phase == "playing" and action == "select" and type(value) == "string" and setLookup[slot][value] and remaining[value] > 0 then
-		seats[slot].selected = value
-		broadcast()
-	elseif (phase == "complete" or phase == "playing") and action == "choose" then
-		choosePhase(false)
-	elseif phase == "complete" and action == "replay" then
-		choosePhase(true)
+	if not session or clientSessionId ~= session.id then return end
+	if action == "leave" then
+		closeSession(session, nil, "Your pair returned to Mosaic Island.")
+		matchmaking:refresh()
+		matchmaking:step()
+	else
+		session:action(player, action, value)
 	end
 end)
 remotes.Parent = ReplicatedStorage
 
 RunService.Heartbeat:Connect(function(dt)
-	if phase == "playing" and bothPresent() then roundTime += dt end
+	for _, session in pairs(sessions) do session:step(dt) end
 	elapsed += dt
-	if elapsed < 0.05 then return end
-	elapsed = 0
-	if phase ~= "playing" or not bothPresent() then return end
-	for i = 1, 2 do
-		local seat = seats[i]
-		local tile = tileUnder(seat.player)
-		if tile ~= seat.ignore then
-			seat.ignore = nil
-			if tile then
-				local row, column = tile:GetAttribute("Row"), tile:GetAttribute("Column")
-				if row and column then
-					local key = string.sub(puzzle.rows[row], column, column)
-					if setLookup[i][key] and state:paintFor(row, column, seat.selected) == "painted" then
-						seat.done += 1
-						contributions[seat.player.UserId] = (contributions[seat.player.UserId] or 0) + 1
-						contributorNames[seat.player.UserId] = seat.player.DisplayName
-						remaining[key] -= 1
-						if remaining[key] == 0 then seat.selected = nextColor(i) end
-						if state:isComplete() then completionTime, phase = roundTime, "complete" end
-						tile.Color = colors[key]
-						local label = world.labelMap[(row - 1) * puzzle.width + column]
-						if label then label.Visible = false end
-						event:FireAllClients("paint", roundId, row, column)
-						broadcast()
-						if state:isComplete() then break end
-					end
-				end
-			end
-		end
+	if elapsed >= 0.25 then
+		elapsed = 0
+		matchmaking:step()
 	end
 end)

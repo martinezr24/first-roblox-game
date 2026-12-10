@@ -43,16 +43,18 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	make("UISizeConstraint", { MaxSize = Vector2.new(400, 104) }, bottom) round(bottom, 14)
 	local palette = make("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1 }, bottom)
 	local paletteLayout = make("UIGridLayout", { CellSize = UDim2.new(0.2, -4, 1, 0), CellPadding = UDim2.fromOffset(4, 0), SortOrder = Enum.SortOrder.LayoutOrder }, palette)
-	local change = button(bottom, "Choose another puzzle", UDim2.new(0, 8, 0, 65), UDim2.new(1, -16, 0, 30))
+	local change = button(bottom, "Choose puzzle", UDim2.new(0, 8, 0, 65), UDim2.new(0.5, -12, 0, 30))
+	local leaveGame = button(bottom, "Return to plaza", UDim2.new(0.5, 4, 0, 65), UDim2.new(0.5, -12, 0, 30))
 	local gallery = PuzzleGallery.mount(gui, catalog, onAction)
-	local results = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.new(0.84, 0, 0, 230), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(380, 230) }, results) round(results, 14)
+	local results = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.new(0.84, 0, 0, 266), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, gui)
+	make("UISizeConstraint", { MaxSize = Vector2.new(380, 266) }, results) round(results, 14)
 	label(results, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 24), "Mosaic complete!", Enum.Font.GothamBold, 16)
 	local summary = label(results, UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 36), "", Enum.Font.Gotham, 13)
 	local scores = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 71), Size = UDim2.new(1, -28, 0, 66), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, results)
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, scores)
-	local replay = button(results, "Replay this puzzle", UDim2.new(0, 10, 1, -82), UDim2.new(1, -20, 0, 32))
-	local choose = button(results, "Choose another puzzle", UDim2.new(0, 10, 1, -43), UDim2.new(1, -20, 0, 32))
+	local replay = button(results, "Replay this puzzle", UDim2.new(0, 10, 1, -120), UDim2.new(1, -20, 0, 32))
+	local choose = button(results, "Choose another puzzle", UDim2.new(0, 10, 1, -82), UDim2.new(1, -20, 0, 32))
+	local leaveResults = button(results, "Return to plaza", UDim2.new(0, 10, 1, -43), UDim2.new(1, -20, 0, 32))
 	local random = Random.new()
 	local function celebrate()
 		if reduced then return end
@@ -94,12 +96,23 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		panel.Visible = not selecting and not reveal
 		bottom.Visible = data.phase == "playing" and not reveal
 		results.Visible = data.phase == "complete" and data.seat ~= 0 and not reveal
+		if data.phase == "lobby" then
+			title.Text = "MOSAIC ISLAND"
+			message.Text = data.message or "Find a partner at Classic Duo."
+			progress.Text = "Use the prompt at the paintbrush arch."
+			individual.Text = "Explore the island while you wait for a match."
+			fill.Size = UDim2.fromScale(0, 1)
+			confetti:ClearAllChildren()
+			return
+		end
+		title.Text = "DUO MOSAIC"
 		if selecting then
 			gallery:update(data)
 			confetti:ClearAllChildren()
 			return
 		end
-		if puzzle and paletteId ~= data.roundId then makePalette(puzzle, data.roundId) end
+		local roundKey = tostring(data.sessionId) .. ":" .. tostring(data.roundId)
+		if puzzle and paletteId ~= roundKey then makePalette(puzzle, roundKey) end
 		if data.seat == 0 then message.Text = "Watching: two players are painting."
 		elseif data.finished then message.Text = "Complete! Enjoy your mosaic together."
 		elseif not data.active then message.Text = "Paused: waiting for a second player."
@@ -124,10 +137,12 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 				line.LayoutOrder, line.TextTruncate, line.TextWrapped = index, Enum.TextTruncate.AtEnd, false
 			end
 			replay.Text = if data.active then "Replay this puzzle" else "Waiting for another player"
-			if displayedRound ~= data.roundId then displayedRound = data.roundId celebrate() end
+			if displayedRound ~= roundKey then displayedRound = roundKey celebrate() end
 		elseif data.phase ~= "complete" then confetti:ClearAllChildren() end
 	end
 	change.Activated:Connect(function() if current and current.seat ~= 0 then onAction("choose") end end)
+	leaveGame.Activated:Connect(function() if current and current.seat ~= 0 then onAction("leave") end end)
+	leaveResults.Activated:Connect(function() if current and current.seat ~= 0 then onAction("leave") end end)
 	replay.Activated:Connect(function() if current and current.seat ~= 0 and current.active then onAction("replay") end end)
 	choose.Activated:Connect(function() if current and current.seat ~= 0 then onAction("choose") end end)
 	settingsChanged()

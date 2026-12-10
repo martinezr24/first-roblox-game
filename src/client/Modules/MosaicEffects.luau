@@ -15,11 +15,15 @@ function Effects.new()
 	local generation = 0
 	function self:bind(board, definition, roundId)
 		generation += 1
+		local bindingGeneration = generation
 		if labelConnection then labelConnection:Disconnect() labelConnection = nil end
 		visuals:ClearAllChildren()
 		self.activeEffects, self.selected, self.roundId = 0, "", -1
-		tiles = board:WaitForChild("Tiles")
-		numbers = board:WaitForChild("NumberLayer"):WaitForChild("Numbers")
+		local newTiles = board:WaitForChild("Tiles", 5)
+		local layer = board:WaitForChild("NumberLayer", 5)
+		local newNumbers = layer and layer:WaitForChild("Numbers", 5)
+		if bindingGeneration ~= generation or not board.Parent or not newTiles or not newNumbers then return end
+		tiles, numbers = newTiles, newNumbers
 		puzzle = definition
 		self.boundRound = roundId
 		-- Number labels can arrive after the board itself on a slow client.
@@ -54,10 +58,11 @@ function Effects.new()
 		end
 	end
 	function self:refreshHints(data, force)
-		if not numbers or not puzzle or self.boundRound ~= data.roundId then return end
+		local roundKey = tostring(data.sessionId) .. ":" .. tostring(data.roundId)
+		if not numbers or not puzzle or self.boundRound ~= roundKey then return end
 		local selected = if data.phase == "playing" and data.active and data.seat ~= 0 and not self.reduced then data.selected else ""
-		if not force and selected == self.selected and self.roundId == data.roundId then return end
-		self.selected, self.roundId = selected, data.roundId
+		if not force and selected == self.selected and self.roundId == roundKey then return end
+		self.selected, self.roundId = selected, roundKey
 		for _, label in ipairs(numbers:GetChildren()) do
 			local index = tonumber(string.match(label.Name, "^Number_(%d+)$"))
 			if index then

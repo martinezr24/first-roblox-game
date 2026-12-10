@@ -1,0 +1,193 @@
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local G = require(script.Parent.IslandGeometry)
+local Decor = require(script.Parent.IslandDecor)
+local C = G.colors
+local Island = {}
+
+local RESERVES = {
+	{ -42, -13, "Solo Studio", C.mint, "easel" },
+	{ -42, 14, "Time Attack", C.gold, "clock" },
+	{ 42, -13, "Mosaic Battle (2v2)", C.rose, "battle" },
+	{ 26, 36, "Leaderboards", C.blue, "podium" },
+	{ -26, 36, "Mosaic Museum", C.lilac, "museum" },
+}
+
+local function applyLighting()
+	Lighting.ClockTime = 14.1
+	Lighting.Brightness = 2
+	Lighting.Ambient = Color3.fromRGB(138, 131, 151)
+	Lighting.OutdoorAmbient = Color3.fromRGB(167, 181, 192)
+	Lighting.EnvironmentDiffuseScale = 0.35
+	Lighting.EnvironmentSpecularScale = 0.15
+	if not Lighting:FindFirstChildOfClass("Atmosphere") then
+		local air = Instance.new("Atmosphere")
+		air.Name = "IslandSeaAir"
+		air.Density = 0.25
+		air.Offset = 0.15
+		air.Haze = 0.8
+		air.Glare = 0
+		air.Color = Color3.fromRGB(203, 229, 245)
+		air.Decay = Color3.fromRGB(150, 183, 220)
+		air.Parent = Lighting
+	end
+end
+
+local function shoreline(parent)
+	-- Runtime only. Keep a stock Studio Baseplate from showing through the sea.
+	local baseplate = workspace:FindFirstChild("Baseplate")
+	if baseplate and baseplate:IsA("Part") and baseplate.Anchored
+		and baseplate.Size.X >= 200 and baseplate.Size.Z >= 200
+		and baseplate.Position.Y + baseplate.Size.Y / 2 < 3 then
+		baseplate.Transparency = 1
+		baseplate.CanCollide = false
+		baseplate.CanQuery = false
+		local texture = baseplate:FindFirstChildOfClass("Texture")
+		while texture do
+			texture:Destroy()
+			texture = baseplate:FindFirstChildOfClass("Texture")
+		end
+	end
+	local sea = Color3.fromRGB(104, 182, 216)
+	G.part(parent, "Ocean", Vector3.new(2000, 0.4, 1900), Vector3.new(180, 0, 0), sea)
+	G.disc(parent, "ShallowWater", Vector3.new(-1, 0.25, 1), 212, 190, 0.12, Color3.fromRGB(145, 214, 220))
+	G.disc(parent, "FoamEdge", Vector3.new(-2, 0.42, 0), 192, 171, 0.16, Color3.fromRGB(219, 239, 224))
+	G.disc(parent, "MainBeach", Vector3.new(-2, 1.5, 0), 188, 165, 3, C.sand, true)
+	G.disc(parent, "EastSandbar", Vector3.new(69, 1.15, 21), 60, 41, 2.3, C.sand, true, 0.32)
+	G.disc(parent, "NorthWestCove", Vector3.new(-60, 1.25, -40), 63, 50, 2.5, C.sand, true, -0.4)
+	G.disc(parent, "GrassShelf", Vector3.new(0, 3.2, 0), 166, 148, 2.4, Color3.fromRGB(125, 176, 132), true)
+	G.disc(parent, "Meadow", Vector3.new(0, 4.55, 0), 158, 141, 0.9, C.grass, true)
+	for _, point in ipairs({ Vector3.new(-63, 4.8, -28), Vector3.new(63, 4.9, -24), Vector3.new(-59, 4.8, 33), Vector3.new(57, 5, 36) }) do
+		G.part(parent, "GrassyRise", Vector3.new(24, 5, 20), point, C.grass:Lerp(C.mint, 0.22), true, Enum.PartType.Ball)
+	end
+	for _, point in ipairs({Vector3.new(-67, 3.15, -44), Vector3.new(70, 2.55, 33), Vector3.new(-43, 3.15, 60), Vector3.new(29, 3.15, -68)}) do
+		G.part(parent, "ShoreRock", Vector3.new(5, 2.5, 3), CFrame.new(point) * CFrame.Angles(0.15, point.X, 0.2), Color3.fromRGB(170, 166, 179), false, Enum.PartType.Ball)
+	end
+	-- Walkable, shallow ramps from the grass shelf to the beach.
+	for _, direction in ipairs({-1, 1}) do
+		local inner = Vector3.new(65 * direction, 4.85, 0)
+		local outer = Vector3.new(87 * direction, 3.05, 0)
+		local ramp = CFrame.lookAt((inner + outer) / 2, outer)
+		G.part(parent, "BeachWalk", Vector3.new(6, 0.32, (outer - inner).Magnitude), ramp, C.cream, true)
+	end
+end
+
+local function plaza(parent)
+	G.disc(parent, "PlazaPaving", Vector3.new(0, 5.09, 1), 49, 46, 0.28, C.cream, true)
+	G.disc(parent, "FountainPedestal", Vector3.new(0, 5.53, 0), 17.5, 17.5, 0.58, C.lilac, true)
+	G.disc(parent, "PorcelainBasin", Vector3.new(0, 6.08, 0), 15.5, 15.5, 0.6, C.cream, true)
+	G.disc(parent, "TurquoisePool", Vector3.new(0, 6.42, 0), 13.7, 13.7, 0.13, C.blue)
+	G.disc(parent, "PoolHighlight", Vector3.new(0, 6.50, 0), 11.9, 11.9, 0.04, Color3.fromRGB(159, 224, 224))
+	G.disc(parent, "FountainStem", Vector3.new(0, 7.45, 0), 2.2, 2.2, 2.4, C.cream)
+	G.disc(parent, "UpperBasin", Vector3.new(0, 8.75, 0), 6.5, 6.5, 0.55, C.rose)
+	G.disc(parent, "UpperPool", Vector3.new(0, 9.06, 0), 5.7, 5.7, 0.08, C.blue)
+	for i = 0, 7 do
+		local angle = i * math.pi / 4
+		local x, z = math.cos(angle), math.sin(angle)
+		G.part(parent, "FountainRibbon", Vector3.new(0.24, 2.8, 0.24), CFrame.new(x * 3.12, 7.74, z * 3.12) * CFrame.Angles(0, -angle, 0.19), Color3.fromRGB(171, 223, 230))
+	end
+	Decor.brush(parent, CFrame.new(-0.7, 9.12, 0) * CFrame.Angles(0, 0.2, 0.32), 0.67, C.rose)
+	Decor.brush(parent, CFrame.new(0.6, 9.1, 0) * CFrame.Angles(0, -0.2, -0.35), 0.54, C.mint)
+	G.sign(parent, "WelcomeSign", Vector3.new(0, 13.1, 7), "MOSAIC ISLAND", "Follow mint tiles to Classic Duo", C.cream, 38)
+	for i = 0, 15 do
+		local angle = i * math.pi / 8
+		local tint = ({C.mint, C.rose, C.blue, C.gold})[i % 4 + 1]
+		G.part(parent, "PlazaInlay", Vector3.new(1.9, 0.08, 2.6), CFrame.new(math.cos(angle) * 10.6, 5.32, math.sin(angle) * 10.6) * CFrame.Angles(0, -angle, 0), tint)
+	end
+end
+
+local function duoLandmark(parent, paths)
+	G.disc(parent, "StudioCourt", Vector3.new(0, 5.12, -31), 39, 26, 0.25, Color3.fromRGB(225, 234, 211), true)
+	for _, x in ipairs({-11, 11}) do
+		G.path(paths, Vector3.new(x, 5.18, 14), Vector3.new(x, 5.18, -25), 4.6, {C.cream, C.mint, C.blue})
+	end
+	G.path(paths, Vector3.new(-11, 5.21, -24), Vector3.new(11, 5.21, -24), 4.6, {C.mint, C.cream, C.blue})
+	for _, x in ipairs({-8, 8}) do
+		G.disc(parent, "BrushPlinth", Vector3.new(x, 5.65, -32), 5, 5, 0.8, C.cream, true)
+		Decor.brush(parent, CFrame.new(x, 6.05, -32) * CFrame.Angles(0, 0, x * 0.029), 1.25, if x < 0 then C.rose else C.mint)
+	end
+	G.part(parent, "StudioMarquee", Vector3.new(14, 4.4, 0.7), Vector3.new(0, 12.4, -32), C.mint)
+	for i, tint in ipairs({C.rose, C.lilac, C.gold, C.blue, C.mint}) do
+		G.part(parent, "MarqueeMosaic", Vector3.new(0.9, 0.9, 0.2), Vector3.new((i - 3) * 1.18, 10.95, -31.54), tint)
+	end
+	G.sign(parent, "DuoEntrance", Vector3.new(0, 13.1, -31.5), "CLASSIC DUO", "Find a partner or play with a friend", C.cream, 50)
+	local pedestal = G.disc(parent, "MatchmakingPedestal", Vector3.new(0, 6.22, -28), 3.15, 3.15, 2.1, C.lilac, true)
+	G.disc(parent, "PedestalTop", Vector3.new(0, 7.34, -28), 3.45, 3.45, 0.25, C.cream)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ClassicDuoPrompt"
+	prompt.ActionText = "Open matchmaking"
+	prompt.ObjectText = "Classic Duo"
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pedestal
+	return prompt
+end
+
+local function futureAreas(parent, paths, artwork)
+	for _, config in ipairs(RESERVES) do
+		local x, z, name, accent, style = table.unpack(config)
+		local site = G.group(parent, name)
+		local start = if z > 28 then Vector3.new(x * 0.48, 5.17, 19) else Vector3.new(math.sign(x) * 21, 5.17, z * 0.65)
+		local stop = if z > 28 then Vector3.new(x, 5.17, z - 8) else Vector3.new(x - math.sign(x) * 8, 5.17, z)
+		G.path(paths, start, stop, 4.6, {C.cream, accent, C.cream})
+		G.disc(site, "ReservedTerrace", Vector3.new(x, 5.14, z), 19.5, 15, 0.3, accent:Lerp(C.cream, 0.48), true)
+		local position = Vector3.new(x, 5.29, z)
+		local frame = CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
+		Decor.destination(site, frame, style, accent, if style == "museum" then artwork[1] else artwork[2])
+		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name, "Future area", accent:Lerp(C.cream, 0.48), 40)
+		Decor.plant(site, Vector3.new(x + 7.8, 5.1, z + 2), accent)
+	end
+end
+
+local function decorate(parent, artwork)
+	local flowers = { C.rose, C.lilac, C.gold }
+	for index, point in ipairs({{-60,-33}, {-58,-48}, {-35,-54}, {-19,-62}, {17,-59}, {42,-48}, {57,-36}, {64,0}, {56,35}, {39,55}, {-42,54}, {-62,24}, {-67,-10}, {-27,9}, {27,8}}) do
+		Decor.tree(parent, Vector3.new(point[1], 5, point[2]), ({C.mint, C.rose, Color3.fromRGB(123, 181, 135)})[index % 3 + 1], 0.85 + index % 3 * 0.15)
+	end
+	for index, point in ipairs({{-19,-17}, {19,-17}, {-18,19}, {18,19}, {-35,-26}, {35,-26}, {-29,32}, {29,32}}) do
+		local p = Vector3.new(point[1], 5.25, point[2])
+		Decor.lamp(parent, p)
+		Decor.plant(parent, p + Vector3.new(math.sign(p.X) * 2, 0, 1.3), flowers[index % #flowers + 1])
+	end
+	for _, x in ipairs({-18, 18}) do
+		for _, z in ipairs({-12, 13}) do
+			local p = Vector3.new(x, 5.24, z)
+			Decor.bench(parent, CFrame.lookAt(p, Vector3.new(0, p.Y, 0)), if z < 0 then C.lilac else C.rose)
+		end
+	end
+	local art = G.group(parent, "PlazaArt")
+	for index, x in ipairs({-24, 24}) do
+		local p = Vector3.new(x, 5.1, 24)
+		local frame = CFrame.lookAt(p + Vector3.new(0, 3.7, 0), Vector3.new(0, 8.8, 11))
+		Decor.art(art, frame, artwork[index])
+		Decor.brush(art, CFrame.new(p + Vector3.new(math.sign(x) * 3.8, 0, 0)) * CFrame.Angles(0, 0, -math.sign(x) * 0.32), 0.72, flowers[index])
+		Decor.bucket(art, p + Vector3.new(-math.sign(x) * 4, 0, 1), 1.05, flowers[index])
+		G.part(art, "EaselStand", Vector3.new(3, 3.4, 0.6), p + Vector3.new(0, 1.7, 0), C.wood)
+	end
+end
+
+function Island.create()
+	local model = G.group(workspace, "MosaicIsland")
+	local paths = G.group(model, "MosaicPaths")
+	shoreline(G.group(model, "Shoreline"))
+	plaza(G.group(model, "FountainPlaza"))
+	local prompt = duoLandmark(G.group(model, "ClassicDuo"), paths)
+	local puzzles = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Puzzles")
+	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")) }
+	futureAreas(G.group(model, "FutureAreas"), paths, artwork)
+	decorate(G.group(model, "GardenDecor"), artwork)
+	G.sign(model, "PlazaMapWest", Vector3.new(-15.5, 8.3, 8.5), "WEST GARDEN", "Solo Studio · Time Attack", C.cream, 24)
+	G.sign(model, "PlazaMapEast", Vector3.new(15.5, 8.3, 8.5), "EAST GARDEN", "Mosaic Battle · Leaderboards", C.cream, 24)
+	applyLighting()
+
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "PlazaSpawn"
+	spawn.Size = Vector3.new(11, 0.25, 5)
+	spawn.Position = Vector3.new(0, 5.12, 16)
+	spawn.Anchored, spawn.Neutral, spawn.Transparency = true, true, 1
+	spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = false, false, false
+	spawn.Parent = model
+	return { model = model, prompt = prompt, spawn = Vector3.new(0, 9, 16) }
+end
+
+return Island

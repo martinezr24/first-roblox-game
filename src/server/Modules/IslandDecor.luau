@@ -1,0 +1,107 @@
+local G = require(script.Parent.IslandGeometry)
+local C = G.colors
+local Decor = {}
+
+function Decor.tree(parent, p, color, scale)
+	local function piece(name, size, offset, tint, shape)
+		return G.part(parent, name, size * scale, p + offset * scale, tint, false, shape)
+	end
+	piece("Trunk", Vector3.new(1.5, 6, 1.5), Vector3.new(0, 3, 0), C.wood)
+	piece("Crown", Vector3.new(8, 7, 7), Vector3.new(0, 7, 0), color, Enum.PartType.Ball)
+	piece("NewGrowth", Vector3.new(5, 5, 5), Vector3.new(2.4, 8, -1.3), color:Lerp(C.cream, 0.18), Enum.PartType.Ball)
+end
+
+function Decor.plant(parent, p, color)
+	G.part(parent, "LeafMound", Vector3.new(4, 1.4, 3), p + Vector3.new(0, 0.46, 0), C.grass:Lerp(C.mint, 0.55), false, Enum.PartType.Ball)
+	for i = -1, 1 do
+		local flower = p + Vector3.new(i * 1.15, 1.25 + (1 - math.abs(i)) * 0.25, i * 0.4)
+		G.part(parent, "Flower", Vector3.new(0.88, 0.55, 0.88), flower, color, false, Enum.PartType.Ball)
+		G.part(parent, "FlowerCenter", Vector3.new(0.32, 0.16, 0.32), flower + Vector3.new(0, 0.27, 0), C.gold, false, Enum.PartType.Ball)
+	end
+end
+
+function Decor.bench(parent, frame, accent)
+	local function piece(name, size, x, y, z, color)
+		G.part(parent, name, size, frame * CFrame.new(x, y, z), color, true)
+	end
+	piece("BenchSeat", Vector3.new(6.8, 0.48, 2.1), 0, 1.45, 0, accent)
+	piece("BenchBack", Vector3.new(6.8, 1.5, 0.38), 0, 2.4, 1, accent)
+	for _, side in ipairs({-2.4, 2.4}) do
+		piece("BenchLeg", Vector3.new(0.48, 1.4, 1.5), side, 0.7, 0, C.wood)
+	end
+end
+
+function Decor.lamp(parent, p)
+	G.part(parent, "LampPost", Vector3.new(0.65, 6, 0.65), p + Vector3.new(0, 3, 0), C.ink)
+	G.part(parent, "LampGlass", Vector3.new(1.35, 1.35, 1.35), p + Vector3.new(0, 6, 0), C.cream)
+	G.part(parent, "LampCap", Vector3.new(1.7, 0.32, 1.7), p + Vector3.new(0, 6.8, 0), C.lilac)
+end
+
+function Decor.brush(parent, frame, scale, accent)
+	local function piece(name, size, y, color)
+		G.part(parent, name, size * scale, frame * CFrame.new(0, y * scale, 0), color)
+	end
+	piece("BrushHandle", Vector3.new(0.9, 6.8, 0.8), 3.4, accent)
+	piece("BrushFerrule", Vector3.new(2.1, 1.35, 0.9), 7.1, C.cream)
+	piece("BrushBristles", Vector3.new(2.25, 2.15, 0.8), 8.7, C.wood)
+	piece("PaintedTip", Vector3.new(2.25, 0.8, 0.82), 9.45, accent)
+end
+
+function Decor.bucket(parent, p, scale, accent)
+	G.disc(parent, "PaintPail", p + Vector3.new(0, 1.35 * scale, 0), 3.3 * scale, 3.3 * scale, 2.7 * scale, C.cream, true)
+	G.disc(parent, "PaintLabel", p + Vector3.new(0, 1.35 * scale, 0), 3.36 * scale, 3.36 * scale, 0.8 * scale, accent)
+	G.disc(parent, "PaintSurface", p + Vector3.new(0, 2.75 * scale, 0), 3 * scale, 3 * scale, 0.15 * scale, accent)
+end
+
+function Decor.art(parent, frame, definition)
+	local pitch = 0.39
+	local width, height = #definition.rows[1], #definition.rows
+	G.part(parent, "ArtworkFrame", Vector3.new(width * pitch + 0.65, height * pitch + 0.65, 0.44), frame, C.wood)
+	G.part(parent, "ArtworkMat", Vector3.new(width * pitch + 0.3, height * pitch + 0.3, 0.1), frame * CFrame.new(0, 0, -0.25), definition.background)
+	local palette = {}
+	for _, entry in ipairs(definition.colors) do palette[entry.key] = entry.color end
+	for y, row in ipairs(definition.rows) do
+		local x = 1
+		while x <= width do
+			local key, first = row:sub(x, x), x
+			repeat x += 1 until x > width or row:sub(x, x) ~= key
+			if palette[key] then
+				local offsetX = ((first + x - 1) / 2 - (width + 1) / 2) * pitch
+				local offsetY = ((height + 1) / 2 - y) * pitch
+				G.part(parent, "ArtworkPixels", Vector3.new((x - first) * pitch, pitch, 0.05), frame * CFrame.new(offsetX, offsetY, -0.32), palette[key])
+			end
+		end
+	end
+end
+
+function Decor.destination(parent, frame, style, accent, artwork)
+	local function piece(name, size, x, y, z, color, shape)
+		return G.part(parent, name, size, frame * CFrame.new(x, y, z), color, false, shape)
+	end
+	if style == "easel" then
+		piece("Easel", Vector3.new(2.5, 4.8, 0.6), 0, 2.4, 0, C.wood)
+		Decor.art(parent, frame * CFrame.new(0, 4.6, -0.5), artwork)
+	elseif style == "clock" then
+		piece("ClockStand", Vector3.new(1.45, 4.8, 1.3), 0, 2.4, 0, C.wood)
+		local face = piece("ClockFace", Vector3.new(0.65, 5, 5), 0, 5.3, 0, accent, Enum.PartType.Cylinder)
+		face.CFrame *= CFrame.Angles(0, math.pi / 2, 0)
+		piece("MinuteHand", Vector3.new(0.16, 1.55, 0.1), 0, 6, -0.38, C.ink)
+		piece("HourHand", Vector3.new(1.04, 0.16, 0.1), 0.47, 5.3, -0.38, C.ink)
+	elseif style == "battle" then
+		for _, side in ipairs({-1, 1}) do
+			Decor.brush(parent, frame * CFrame.new(side * 2.4, 0, 0) * CFrame.Angles(0, 0, side * 0.48), 0.77, if side < 0 then accent else C.blue)
+		end
+	elseif style == "museum" then
+		for _, side in ipairs({-1, 1}) do
+			piece("MuseumColumn", Vector3.new(1.4, 6, 1.7), side * 4.3, 3, 0, C.cream)
+		end
+		piece("MuseumCornice", Vector3.new(12, 0.7, 2.5), 0, 6.2, 0, accent)
+		Decor.art(parent, frame * CFrame.new(0, 3.2, 0.2), artwork)
+	elseif style == "podium" then
+		for index, height in ipairs({2.6, 4.6, 1.7}) do
+			piece("PodiumBlock", Vector3.new(2.8, height, 2.7), (index - 2) * 2.9, height / 2, 0, if index == 2 then C.gold else accent)
+		end
+	end
+end
+
+return Decor

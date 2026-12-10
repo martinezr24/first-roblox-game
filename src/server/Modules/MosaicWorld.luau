@@ -1,5 +1,3 @@
-local Players = game:GetService("Players")
-local Lighting = game:GetService("Lighting")
 local MosaicWorld = {}
 local TOP, CANVAS = 5, 64
 local function part(name, size, position, color, parent)
@@ -11,12 +9,16 @@ local function part(name, size, position, color, parent)
 	object.Parent = parent
 	return object
 end
-function MosaicWorld.create()
+function MosaicWorld.create(origin, sessionId)
 	local self = {}
 	local world = Instance.new("Model")
-	world.Name = "DuoMosaicWorld"
+	world.Name = "Arena_" .. sessionId
 	world.Parent = workspace
 	self.instance = world
+	local makePart = part
+	local function part(name, size, position, color, parent)
+		return makePart(name, size, position + origin, color, parent)
+	end
 	part("Garden", Vector3.new(120, 4, 120), Vector3.new(0, TOP - 2, 0), Color3.fromRGB(198, 220, 195), world)
 	part("CanvasFrame", Vector3.new(CANVAS + 3, 0.5, CANVAS + 3), Vector3.new(0, TOP + 0.25, 0), Color3.fromRGB(192, 169, 149), world)
 	for _, x in ipairs({-49, 49}) do
@@ -26,23 +28,7 @@ function MosaicWorld.create()
 			crown.Shape, crown.CanCollide = Enum.PartType.Ball, false
 		end
 	end
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name, spawn.Size, spawn.Position = "MosaicSpawn", Vector3.new(8, 0.4, 8), Vector3.new(0, TOP + 0.2, 43)
-	spawn.Color, spawn.Material = Color3.fromRGB(238, 218, 211), Enum.Material.SmoothPlastic
-	spawn.Anchored, spawn.Neutral, spawn.Parent = true, true, world
-	Lighting.ClockTime = 14
-	Lighting.Ambient, Lighting.OutdoorAmbient = Color3.fromRGB(165, 158, 164), Color3.fromRGB(175, 183, 172)
-	local function characterAdded(character)
-		if character:WaitForChild("HumanoidRootPart", 10) then
-			character:PivotTo(CFrame.lookAt(Vector3.new(0, TOP + 4, 43), Vector3.new(0, TOP + 4, 0)))
-		end
-	end
-	local function playerAdded(player)
-		player.CharacterAdded:Connect(characterAdded)
-		if player.Character then task.spawn(characterAdded, player.Character) end
-	end
-	Players.PlayerAdded:Connect(playerAdded)
-	for _, player in ipairs(Players:GetPlayers()) do playerAdded(player) end
+	self.spawnPosition = origin + Vector3.new(0, TOP + 4, 43)
 
 	function self:build(puzzle, roundId)
 		if self.board then self.board:Destroy() end
@@ -90,6 +76,9 @@ function MosaicWorld.create()
 		board.Parent = world
 		self.board, self.tiles, self.tileMap, self.labelMap, self.step = board, tiles, tileMap, labelMap, step
 		return board
+	end
+	function self:destroy()
+		world:Destroy()
 	end
 	return self
 end
