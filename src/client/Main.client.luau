@@ -1,13 +1,17 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 local player = Players.LocalPlayer
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local puzzle = require(shared:WaitForChild("Puzzles"):WaitForChild("Axolotl16"))
 local MosaicHUD = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicHUD"))
-local tiles = workspace:WaitForChild("DuoMosaicWorld"):WaitForChild("Tiles")
+local MosaicEffects = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicEffects"))
+local world = workspace:WaitForChild("DuoMosaicWorld")
+world:WaitForChild("Ready")
+local tiles = world:WaitForChild("Tiles")
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
+local effects = MosaicEffects.new(tiles, puzzle)
+local currentState
 local cameraTween
 local admiring = false
 local lastFinished = false
@@ -34,7 +38,7 @@ local function admireCanvas()
 	local center = Vector3.new(0, 5.9, 0)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
-	cameraTween = TweenService:Create(camera, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+	cameraTween = TweenService:Create(camera, TweenInfo.new(if effects.reduced then 0.5 else 2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
 		CFrame = CFrame.lookAt(center + Vector3.new(0, distance, 0), center, Vector3.new(0, 0, -1)),
 	})
 	cameraTween:Play()
@@ -43,6 +47,10 @@ local hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), puzzle, function(k
 	event:FireServer("select", key)
 end, function()
 	event:FireServer("restart")
+end, function(soundEnabled, reduced)
+	effects.soundEnabled = soundEnabled
+	effects.reduced = reduced
+	if currentState then effects:refreshHints(currentState, true) end
 end)
 player.CharacterAdded:Connect(function()
 	restoreCamera()
@@ -51,9 +59,11 @@ player.CharacterAdded:Connect(function()
 end)
 event.OnClientEvent:Connect(function(kind, data, column)
 	if kind == "state" then
+		currentState = data
 		local previousSeat = seat
 		seat = data.seat
 		hud:update(data)
+		effects:refreshHints(data)
 		if data.finished and seat ~= 0 and (not lastFinished or previousSeat == 0) then
 			admireCanvas()
 		elseif not data.finished or seat == 0 then
@@ -61,19 +71,7 @@ event.OnClientEvent:Connect(function(kind, data, column)
 		end
 		lastFinished = data.finished
 	elseif kind == "paint" and type(data) == "number" and type(column) == "number" then
-		local tile = tiles:FindFirstChild(string.format("Tile_%02d_%02d", data, column))
-		if tile then
-			-- Local visual effect only; the server owns the actual tile color.
-			local glow = Instance.new("Highlight")
-			glow.Adornee = tile
-			glow.FillColor = Color3.new(1, 1, 1)
-			glow.FillTransparency = 0.45
-			glow.OutlineTransparency = 1
-			glow.DepthMode = Enum.HighlightDepthMode.Occluded
-			glow.Parent = tile
-			TweenService:Create(glow, TweenInfo.new(0.35), { FillTransparency = 1 }):Play()
-			Debris:AddItem(glow, 0.4)
-		end
+		effects:paint(data, column)
 	end
 end)
 event:FireServer("ready")

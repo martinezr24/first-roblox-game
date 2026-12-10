@@ -13,6 +13,28 @@ local state = PuzzleState.new(puzzle)
 local sets, totals = ColorBalance.partition(puzzle)
 local seats = { {}, {} }
 local contributions = {}
+local contributorNames = {}
+local remaining = {}
+local roundTime = 0
+local completionTime = nil
+local roundId = 1
+local function resetRemaining()
+	remaining = {}
+	for _, color in ipairs(puzzle.colors) do remaining[color.key] = 0 end
+	for _, row in ipairs(puzzle.rows) do
+		for column = 1, puzzle.size do
+			local key = string.sub(row, column, column)
+			if remaining[key] then remaining[key] += 1 end
+		end
+	end
+end
+resetRemaining()
+local function nextColor(slot)
+	for _, key in ipairs(sets[slot]) do
+		if remaining[key] > 0 then return key end
+	end
+	return ""
+end
 local colors = {}
 for _, color in ipairs(puzzle.colors) do colors[color.key] = color.color end
 local setLookup = { {}, {} }
@@ -46,6 +68,14 @@ local function snapshot(player)
 	local slot = seatFor(player)
 	local other = slot and (3 - slot) or nil
 	local partner = other and seats[other].player
+	local scores = {}
+	for userId, count in pairs(contributions) do
+		table.insert(scores, { name = contributorNames[userId] or "Player", count = count, userId = userId })
+	end
+	table.sort(scores, function(a, b)
+		if a.count == b.count then return a.userId < b.userId end
+		return a.count > b.count
+	end)
 	return {
 		seat = slot or 0,
 		assigned = slot and sets[slot] or {},
@@ -59,6 +89,10 @@ local function snapshot(player)
 		total = state.total,
 		active = bothPresent(),
 		finished = state:isComplete(),
+		remaining = remaining,
+		roundId = roundId,
+		completionTime = completionTime or 0,
+		scores = scores,
 	}
 end
 local function broadcast(excluded)
@@ -73,7 +107,7 @@ local function fillSeats(leaving)
 			for i = 1, 2 do
 				if not seats[i].player then
 					seats[i].player = candidate
-					seats[i].selected = sets[i][1]
+					seats[i].selected = nextColor(i)
 					break
 				end
 			end
@@ -102,9 +136,14 @@ fillSeats()
 local function reset()
 	state:restart()
 	contributions = {}
+	contributorNames = {}
+	resetRemaining()
+	roundTime = 0
+	completionTime = nil
+	roundId += 1
 	for i = 1, 2 do
 		seats[i].done = 0
-		seats[i].selected = sets[i][1]
+		seats[i].selected = nextColor(i)
 		seats[i].ignore = tileUnder(seats[i].player)
 	end
 	for _, tile in ipairs(tiles:GetChildren()) do
@@ -127,7 +166,7 @@ event.OnServerEvent:Connect(function(player, action, value)
 	lastAction[player] = now
 	local slot = seatFor(player)
 	if not slot then return end
-	if action == "select" and type(value) == "string" and setLookup[slot][value] then
+	if action == "select" and type(value) == "string" and setLookup[slot][value] and remaining[value] > 0 then
 		seats[slot].selected = value
 		broadcast()
 	elseif action == "restart" and bothPresent() then
@@ -139,6 +178,7 @@ remotes.Parent = ReplicatedStorage
 
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt)
+	if bothPresent() and not state:isComplete() then roundTime += dt end
 	elapsed += dt
 	if elapsed < 0.1 then return end
 	elapsed = 0
@@ -155,6 +195,10 @@ RunService.Heartbeat:Connect(function(dt)
 					if setLookup[i][key] and state:paintFor(row, column, seat.selected) == "painted" then
 						seat.done += 1
 						contributions[seat.player.UserId] = (contributions[seat.player.UserId] or 0) + 1
+						contributorNames[seat.player.UserId] = seat.player.DisplayName
+						remaining[key] -= 1
+						if remaining[key] == 0 then seat.selected = nextColor(i) end
+						if state:isComplete() then completionTime = roundTime end
 						tile.Color = colors[key]
 						local number = tile:FindFirstChild("Number")
 						if number then number.Enabled = false end
