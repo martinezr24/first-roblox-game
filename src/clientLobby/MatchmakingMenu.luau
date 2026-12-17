@@ -1,4 +1,6 @@
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
+local player = game:GetService("Players").LocalPlayer
 local Menu = {}
 local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig"))
 local INK = Color3.fromRGB(62, 56, 77)
@@ -10,6 +12,10 @@ type QueueStatus = {
 	mode: string?,
 	joinedAt: number?,
 	withFriend: boolean?,
+	partner: string?,
+	ready: boolean?,
+	partnerReady: boolean?,
+	suggestedFriend: number?,
 	invite: { id: number, incoming: boolean, name: string }?,
 	roster: { { id: number, name: string, username: string } }?,
 	message: string?,
@@ -50,24 +56,25 @@ function Menu.mount(playerGui, send)
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.92, 0.92), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false, Active = true,
 	}, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(420, 376) }, panel)
+	make("UISizeConstraint", { MaxSize = Vector2.new(420, 280) }, panel)
 	round(panel, 18)
 	local header = make("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 0, 48), BackgroundColor3 = LILAC, BorderSizePixel = 0 }, panel)
 	round(header, 11)
 	local title = label(header, "Classic Duo", UDim2.fromOffset(13, 0), UDim2.new(1, -72, 1, 0), 21, true)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	local hide = button(header, "Hide", UDim2.new(1, -57, 0, 2), UDim2.fromOffset(55, 44), PAPER)
-	local detail = label(panel, "", UDim2.fromOffset(14, 65), UDim2.new(1, -28, 0, 48), 14)
-	local first = button(panel, "Find a Partner", UDim2.fromOffset(14, 118), UDim2.new(1, -28, 0, 44), MINT)
-	local second = button(panel, "Play with a Friend", UDim2.fromOffset(14, 168), UDim2.new(1, -28, 0, 44), LILAC)
+	local detail = label(panel, "", UDim2.fromOffset(14, 60), UDim2.new(1, -28, 0, 42), 14)
+	local first = button(panel, "Find a Partner", UDim2.fromOffset(14, 104), UDim2.new(1, -28, 0, 50), MINT)
+	local second = button(panel, "Play with a Friend", UDim2.fromOffset(14, 161), UDim2.new(1, -28, 0, 44), LILAC)
+	local solo = button(panel, "Paint Solo", UDim2.fromOffset(14, 212), UDim2.new(1, -28, 0, 44), Color3.fromRGB(224, 237, 246))
 	local roster = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(14, 218), Size = UDim2.new(1, -28, 1, -231),
+		Position = UDim2.fromOffset(14, 162), Size = UDim2.new(1, -28, 1, -174),
 		BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4,
 	}, panel)
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, roster)
-	local chip = button(gui, "", UDim2.new(0.5, 0, 0, 158), UDim2.fromOffset(252, 44), MINT)
-	chip.AnchorPoint = Vector2.new(0.5, 0)
+	local chip = button(gui, "Play", UDim2.new(0.5, 0, 1, -16), UDim2.fromOffset(186, 52), MINT)
+	chip.AnchorPoint = Vector2.new(0.5, 1)
 	chip.Visible = false
 	local toast = label(gui, "", UDim2.new(0.5, 0, 0.88, 0), UDim2.new(0.82, 0, 0, 44), 14, true)
 	toast.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -79,6 +86,9 @@ function Menu.mount(playerGui, send)
 	local state: QueueStatus = {}
 	local inLobby, opened, friends = false, false, false
 	local flashId, elapsed = 0, 0
+	local suggestedFriend, showSuggestion
+	local prompting = false
+	local promptNumber = 0
 	local api = {}
 	function api:flash(message)
 		flashId += 1
@@ -88,6 +98,44 @@ function Menu.mount(playerGui, send)
 			if flashId == token then toast.Visible = false end
 		end)
 	end
+	local function inviteRobloxFriends()
+		if prompting then return end
+		prompting = true
+		promptNumber += 1
+		local request = promptNumber
+		local ok, allowed = pcall(function()
+			return SocialService:CanSendGameInviteAsync(player)
+		end)
+		if not inLobby or not opened or not friends or state.invite or state.joinedAt or state.partner then
+			prompting = false
+			return
+		end
+		if not ok or not allowed then
+			prompting = false
+			api:flash("Roblox invites are unavailable. Pick someone in this lobby.")
+			return
+		end
+		local shown = pcall(function()
+			local options = Instance.new("ExperienceInviteOptions")
+			options.LaunchData = "duo:" .. player.UserId
+			SocialService:PromptGameInvite(player, options)
+		end)
+		if not shown then
+			prompting = false
+			api:flash("Could not open Roblox invites. Try again.")
+		else
+			task.delay(60, function()
+				if request == promptNumber then prompting = false end
+			end)
+		end
+	end
+	SocialService.GameInvitePromptClosed:Connect(function(sender, recipients)
+		if sender ~= player or not prompting then return end
+		prompting = false
+		if inLobby then
+			api:flash(if #recipients > 0 then "Invite sent. Pair up once your friend joins." else "No invitations sent.")
+		end
+	end)
 	local function clockText()
 		local seconds = math.max(0, math.floor(workspace:GetServerTimeNow() - (state.joinedAt or workspace:GetServerTimeNow())))
 		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
@@ -100,9 +148,33 @@ function Menu.mount(playerGui, send)
 		detail.Text = if state.withFriend then "Queued together · " .. duration
 			elseif battle then "Finding a 2v2 match · " .. duration else "Finding a partner in this server · " .. duration
 	end
+	local function layout()
+		local compact = panel.AbsoluteSize.Y < 268
+		local top = if compact and solo.Visible and not state.joinedAt then 62 else 104
+		detail.Visible = top == 104
+		if state.joinedAt then second.Visible = not (compact and solo.Visible) end
+		local browsing = friends and not state.joinedAt and not state.partner and not state.invite
+		if browsing and compact then
+			top = 62
+			detail.Visible = false
+		end
+		roster.Position = UDim2.fromOffset(14, top + 58)
+		roster.Size = UDim2.new(1, -28, 1, -top - 70)
+		first.Position = UDim2.fromOffset(14, top)
+		second.Position = UDim2.fromOffset(14, top + 57)
+		solo.Position = UDim2.fromOffset(14, top + (if compact and state.joinedAt then 57 else 108))
+	end
+	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	local function render()
 		panel.Visible = inLobby and opened
-		chip.Visible = inLobby and not opened and (state.joinedAt ~= nil or state.invite ~= nil)
+		chip.Visible = inLobby and not opened
+		local busy = state.joinedAt or state.invite or state.partner
+		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
+		chip.Size = UDim2.fromOffset(if busy then 244 else 174, 50)
+		chip.TextSize = if busy then 14 else 20
+		hide.Text = "Hide"
+		solo.Visible = false
+		first.TextSize = 15
 		roster.Visible = false
 		second.Visible = true
 		first.Visible = true
@@ -112,6 +184,8 @@ function Menu.mount(playerGui, send)
 		title.Text = mode.displayName
 		if state.joinedAt then
 			first.Text, second.Text = "Cancel matchmaking", "Keep exploring"
+			solo.Visible = not battle and not state.withFriend
+			solo.Text = "Leave queue and paint solo"
 			updateClock()
 		elseif state.invite then
 			chip.Text = if state.invite.incoming then "New team invitation" else "Invitation pending"
@@ -122,26 +196,47 @@ function Menu.mount(playerGui, send)
 				detail.Text = "Waiting for " .. state.invite.name .. " to accept."
 				first.Text, second.Text = "Cancel invitation", "Keep exploring"
 			end
+		elseif state.partner then
+			detail.Text = if state.ready then "Waiting for " .. state.partner .. " to join you."
+				elseif state.partnerReady then state.partner .. " is ready to paint again."
+				else "In a party with " .. state.partner .. "."
+			first.Text = if state.ready then "Cancel readiness" else "Paint together"
+			second.Text = "Leave party"
 		elseif friends then
 			local candidates = state.roster or {}
 			detail.Text = if #candidates > 0 then "Invite someone in this lobby." else "Nobody is available to invite right now."
-			first.Text, second.Visible = "Back", false
-			roster.Position = UDim2.fromOffset(14, 168)
-			roster.Size = UDim2.new(1, -28, 1, -181)
+			hide.Text = if battle then "Hide" else "Back"
+			if suggestedFriend and not battle then
+				detail.Text = "Your friend is busy or in another server. Join their server to pair up."
+			end
+			first.Text = if battle then "Back" else "Invite Roblox friends"
+			second.Visible = false
 			roster.Visible = true
+			if not opened then return end
 			for _, child in ipairs(roster:GetChildren()) do
 				if child:IsA("TextButton") then child:Destroy() end
 			end
 			for index, candidate in ipairs(candidates) do
 				local row = button(roster, candidate.name .. " (@" .. candidate.username .. ")", UDim2.new(), UDim2.new(1, -5, 0, 44), LILAC)
-				row.LayoutOrder = index
+				if not battle and candidate.id == suggestedFriend then
+					row.BackgroundColor3 = MINT
+					row.LayoutOrder = 0
+					detail.Text = "Tap " .. candidate.name .. " to ask them to paint together."
+				else
+					row.LayoutOrder = index
+				end
 				row.Activated:Connect(function() send("partyInvite", candidate.id) end)
 			end
 		else
-			detail.Text = if battle then "Two teams race to finish the same mosaic." else "Paint a shared mosaic with one other player."
-			first.Text = if battle then "Queue as a single player" else "Find a Partner"
-			second.Text = if battle then "Queue with a Friend" else "Play with a Friend"
+			title.Text = if battle then mode.displayName else "Let's paint"
+			detail.Text = if battle then "Two teams race to finish the same mosaic." else "Choose someone to paint with or start on your own."
+			first.Text = if battle then "Queue as a single player" else "Play with a Friend"
+			first.TextSize = if battle then 15 else 18
+			second.Text = if battle then "Queue with a Friend" else "Find a Partner"
+			solo.Visible = not battle
+			solo.Text = "Paint Solo"
 		end
+		layout()
 	end
 	function api:setLobby(visible)
 		inLobby = visible
@@ -152,20 +247,37 @@ function Menu.mount(playerGui, send)
 	end
 	function api:update(data: QueueStatus, open)
 		state = data
+		if data.suggestedFriend and not suggestedFriend and inLobby and not data.joinedAt and not data.invite and not data.partner then
+			suggestedFriend = data.suggestedFriend
+			showSuggestion = true
+			send("quickPlay")
+		end
 		if open then
 			opened = true
-			friends = false
+			friends = showSuggestion == true and data.mode == "ClassicDuo"
+			showSuggestion = false
 		end
+		if data.partner then suggestedFriend = nil end
 		if data.message and inLobby then self:flash(data.message) end
 		render()
 	end
 	first.Activated:Connect(function()
 		if state.joinedAt then send("queueCancel")
 		elseif state.invite then send(if state.invite.incoming then "partyAccept" else "partyDecline", state.invite.id)
+		elseif state.partner then send("partyReady", not state.ready)
+		elseif state.mode == "MosaicBattle" then
+			if friends then
+				friends = false
+				render()
+			else
+				send("queueJoin")
+			end
 		elseif friends then
-			friends = false
+			inviteRobloxFriends()
+		else
+			friends = true
 			render()
-		else send("queueJoin") end
+		end
 	end)
 	second.Activated:Connect(function()
 		if state.invite and state.invite.incoming then
@@ -173,19 +285,25 @@ function Menu.mount(playerGui, send)
 		elseif state.joinedAt or state.invite then
 			opened = false
 			render()
-		else
+		elseif state.partner then
+			send("partyLeave")
+		elseif state.mode == "MosaicBattle" then
 			friends = true
 			render()
+		else
+			send("queueJoin")
 		end
 	end)
+	solo.Activated:Connect(function() send("quickSolo", state.joinedAt) end)
 	hide.Activated:Connect(function()
-		opened = false
+		if friends and state.mode ~= "MosaicBattle" and not state.invite and not state.joinedAt and not state.partner then
+			friends = false
+		else
+			opened = false
+		end
 		render()
 	end)
-	chip.Activated:Connect(function()
-		opened = true
-		render()
-	end)
+	chip.Activated:Connect(function() send("quickPlay") end)
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
 		if elapsed >= 0.25 then

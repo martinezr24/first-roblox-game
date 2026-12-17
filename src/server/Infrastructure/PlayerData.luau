@@ -55,6 +55,8 @@ local function publish(state)
 		end
 	end
 	remote:FireClient(player, "progress", {
+		showTutorial = state.profile ~= nil and not state.profile.tutorialDismissed
+			and not state.dismissRequested and next(state.profile.puzzles) == nil,
 		status = status, loaded = state.profile ~= nil, completed = completed, lastSave = state.lastSave,
 	})
 end
@@ -80,12 +82,14 @@ local function run(state)
 		end
 		state.failed = not ok
 		if ok then
-			local saved = batch[#batch]
-			if saved then
+			for index = #batch, 1, -1 do
+				local saved = batch[index]
+				if saved.dismissTutorial then continue end
 				state.lastSave = {
 					sessionId = saved.sessionId, roundId = saved.roundId,
 					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
 				}
+				break
 			end
 			state.profile = result
 			for _ = 1, #batch do table.remove(state.pending, 1) end
@@ -186,6 +190,17 @@ end
 function PlayerData.pending(player)
 	local state = states[player.UserId]
 	return state ~= nil and #state.pending > 0
+end
+
+-- This one-way preference shares the retry worker and cannot grant artwork.
+function PlayerData.dismissTutorial(player)
+	local state = states[player.UserId]
+	if closing or not state or state.player ~= player or state.dismissRequested then return end
+	if not state.profile or state.profile.tutorialDismissed or next(state.profile.puzzles) then return end
+	state.dismissRequested = true
+	table.insert(state.pending, { dismissTutorial = true, timestamp = os.time() })
+	schedule(state)
+	publish(state)
 end
 
 function PlayerData.complete(session, puzzleId, seconds)

@@ -79,8 +79,10 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local summary = label(results, UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 36), "", Enum.Font.Gotham, 13)
 	local scores = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 71), Size = UDim2.new(1, -28, 0, 66), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, results)
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, scores)
-	local replay = button(results, "Replay this puzzle", UDim2.new(0, 10, 1, -120), UDim2.new(1, -20, 0, 32))
-	local choose = button(results, "Choose another puzzle", UDim2.new(0, 10, 1, -82), UDim2.new(1, -20, 0, 32))
+	local replay = button(results, "Replay this puzzle", UDim2.new(0, 10, 1, -80), UDim2.new(1, -20, 0, 32))
+	local choose = button(results, "Choose another puzzle", UDim2.new(0, 10, 1, -122), UDim2.new(1, -20, 0, 38))
+	choose.BackgroundColor3 = Color3.fromRGB(179, 221, 195)
+	choose.TextSize = 15
 	local leaveResults = button(results, "Return to plaza", UDim2.new(0, 10, 1, -43), UDim2.new(1, -20, 0, 32))
 	local random = Random.new()
 	local function celebrate()
@@ -100,6 +102,48 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local api = {}
 	local saveStatus = label(results, UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21), "", Enum.Font.Gotham, 12)
 	local savedProgress
+	local player = game:GetService("Players").LocalPlayer
+	local skip = button(panel, "Skip tips", UDim2.new(1, -96, 0, 0), UDim2.fromOffset(90, 40))
+	skip.Visible = false
+	local moved, dismissed = false, false
+	local paintedAtPick
+	local function dismissTips()
+		if not skip.Visible then return end
+		dismissed = true
+		skip.Visible = false
+		message.Size, message.TextScaled = UDim2.new(1, -28, 0, 18), false
+		title.Text = if current.mode == "Solo" then "SOLO STUDIO" else "DUO MOSAIC"
+		message.Text = "Walk over tiles matching your selected color."
+		onAction("dismissTutorial")
+	end
+	skip.Activated:Connect(dismissTips)
+	local function updateTips()
+		local active = current and current.phase == "playing" and current.seat ~= 0
+			and (current.mode == "Solo" or current.mode == "ClassicDuo")
+			and savedProgress and savedProgress.showTutorial and not dismissed
+		skip.Visible = active == true
+		message.Size = UDim2.new(1, if active then -116 else -28, 0, 18)
+		message.TextScaled = active == true
+		if not active then return end
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local painted = current.individual or 0
+		if painted > 0 or (humanoid and humanoid.MoveDirection.Magnitude > 0) then moved = true end
+		if not moved then
+			title.Text = "1 / 3   MOVE"
+			message.Text = if UserInputService.TouchEnabled then "Drag on the left to walk."
+				elseif UserInputService.GamepadEnabled then "Move with the left stick."
+				else "Walk with WASD or arrows."
+		elseif not paintedAtPick then
+			title.Text = "2 / 3   PICK A COLOR"
+			message.Text = "Pick a color below."
+		elseif painted > paintedAtPick then
+			dismissTips()
+		else
+			title.Text = "3 / 3   PAINT"
+			message.Text = "Walk on " .. current.selected .. " tiles to paint."
+		end
+	end
 	local function updateResult()
 		if not current or current.phase ~= "complete" or current.mode == "MosaicBattle" then return end
 		local saved = savedProgress and savedProgress.lastSave
@@ -121,6 +165,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	function api:setProgress(data)
 		savedProgress = data
 		gallery:setProgress(data)
+		updateTips()
 		if results.Visible then updateResult() end
 	end
 	local function formatTime(duration)
@@ -147,7 +192,6 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		local sky = tostring(math.floor(fraction(data.teams[2]) * 100)) .. "%"
 		return "Coral " .. coral .. "    •    Sky " .. sky
 	end
-	local player = game:GetService("Players").LocalPlayer
 	local function updateArea()
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -182,6 +226,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 				updateArea()
 			else
 				updateClock()
+				if skip.Visible then updateTips() end
 			end
 		end
 	end)
@@ -198,6 +243,9 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			buttons[entry.key] = { button = colorButton, stroke = stroke }
 			colorButton.Activated:Connect(function()
 				if current and (current.phase == "playing" or current.phase == "countdown") and table.find(current.allowedColors, entry.key) then
+					if skip.Visible and (current.remaining[entry.key] or 0) > 0 then
+						paintedAtPick = current.individual or 0
+					end
 					onAction("select", entry.key)
 				end
 			end)
@@ -209,7 +257,12 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		if current then self:update(current, currentPuzzle) end
 	end
 	function api:update(data, puzzle)
+		if not current or current.roundId ~= data.roundId or current.sessionId ~= data.sessionId then
+			moved, paintedAtPick = false, nil
+		end
 		current, currentPuzzle = data, puzzle
+		skip.Visible = false
+		message.Size, message.TextScaled = UDim2.new(1, -28, 0, 18), false
 		local solo, battle = data.mode == "Solo", data.mode == "MosaicBattle"
 		local battleRound = battle and data.teams ~= nil
 		local selecting = data.phase == "choose" or data.phase == "soloMenu"
@@ -263,6 +316,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		elseif not data.active then message.Text = "Paused: waiting for a second player."
 		elseif solo then message.Text = "Walk over tiles matching your selected color."
 		else message.Text = data.colorRule .. " palette · Walk over matching tiles." end
+		updateTips()
 		local fraction = if data.total == 0 then 0 else data.completed / data.total
 		if battleRound then
 			progress.Text = teamProgress(data)
@@ -297,7 +351,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			resultTitle.BackgroundTransparency = if battleRound then 0 else 1
 			resultTitle.BackgroundColor3 = if won then Color3.fromRGB(205, 235, 210) elseif battleRound and data.winner == 0 then Color3.fromRGB(224, 218, 243) else Color3.fromRGB(248, 218, 226)
 			choose.Visible = not battleRound
-			replay.Position = UDim2.new(0, 10, 1, if battleRound then -94 else -120)
+			choose.Text = if solo then "Paint another mosaic" else "Paint another together"
+			replay.Position = UDim2.new(0, 10, 1, if battleRound then -94 else -80)
 			replay.Size = UDim2.new(1, -20, 0, if battleRound then 42 else 32)
 			leaveResults.Position = UDim2.new(0, 10, 1, if battleRound then -47 else -43)
 			leaveResults.Size = UDim2.new(1, -20, 0, if battleRound then 40 else 32)

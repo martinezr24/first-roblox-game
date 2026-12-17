@@ -23,7 +23,7 @@ TeleportService.TeleportInitFailed:Connect(function(player, _, message, placeId,
 	end
 end)
 
-function Transfer.send(placeId, members, reservedId, onFailure)
+function Transfer.send(placeId, members, reservedId, onFailure, partyReturn)
 	if #members == 0 or type(placeId) ~= "number" or placeId <= 0 then return false end
 	local seen = {}
 	for _, player in ipairs(members) do
@@ -41,7 +41,7 @@ function Transfer.send(placeId, members, reservedId, onFailure)
 		local ok, reason = pcall(function()
 			local options = Instance.new("TeleportOptions")
 			if reservedId then options.ReservedServerId = reservedId end
-			options:SetTeleportData({ transferNonce = token.nonce })
+			options:SetTeleportData({ transferNonce = token.nonce, partyReturn = partyReturn })
 			TeleportService:TeleportAsync(placeId, travelers, options)
 		end)
 		if not ok then

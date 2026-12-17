@@ -41,8 +41,30 @@ local function placeCharacter(player, character)
 		LocalLauncher.move(player, if session then session.world.spawnPosition else plazaPosition(player))
 	end
 end
+-- Only a server-written roster can restore an invited Duo after a group return.
+local returning = {}
+local function restoreParty(player, origin)
+	local metadata = origin.TeleportData
+	local key = type(metadata) == "table" and metadata.partyReturn
+	if type(key) ~= "string" or #key > 64 or not key:match("^party%-%x[%x%-]+$") then return end
+	local handoff = require(server.Infrastructure.MatchHandoff)
+	local ok, record = pcall(handoff.read, key)
+	if not ok or not record or record.matchId ~= key or record.expiresAt <= os.time()
+		or not table.find(record.userIds, player.UserId) or player.Parent ~= Players then return end
+	local partner = returning[key]
+	if partner then
+		returning[key] = nil
+		if partner ~= player then matchmaking:restorePair(player, partner) end
+	else
+		returning[key] = player
+		task.delay(60, function() returning[key] = nil end)
+	end
+end
+
 local function onPlayer(player)
-	if reserved and player:GetJoinData().SourcePlaceId == settings.ArenaPlaceId then
+	local origin = player:GetJoinData()
+	if reserved and origin.SourceGameId == game.GameId and origin.SourcePlaceId == settings.ArenaPlaceId then
+		task.spawn(restoreParty, player, origin)
 		task.delay(8, PlayerData.refresh, player)
 		task.delay(32, PlayerData.refresh, player)
 	end
@@ -102,15 +124,15 @@ Island.battlePrompt.Triggered:Connect(function(player)
 end)
 Island.museumPrompt.Triggered:Connect(function(player)
 	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or soloMenus[player] then return end
-	if not matchmaking:canOpenSolo(player) then
+	if not matchmaking:canVisitMuseum(player) then
 		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Finish your invitation or queue before visiting the museum."))
 		return
 	end
 	if reserved then PlayerData.refresh(player) end
 	event:FireClient(player, "museum")
 end)
-Island.soloPrompt.Triggered:Connect(function(player)
-	if not canUsePrompt(player, Island.soloPrompt) or launcher:get(player) then return end
+local function openSolo(player)
+	if launcher:get(player) then return end
 	if soloMenus[player] then
 		event:FireClient(player, "state", soloState(soloMenus[player]))
 	elseif matchmaking:canOpenSolo(player) then
@@ -119,8 +141,11 @@ Island.soloPrompt.Triggered:Connect(function(player)
 		event:FireClient(player, "state", soloState(menu))
 		matchmaking:refresh()
 	else
-		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Cancel your queue or invitation to open Solo Studio."))
+		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Leave your party, queue or invitation to paint solo."))
 	end
+end
+Island.soloPrompt.Triggered:Connect(function(player)
+	if canUsePrompt(player, Island.soloPrompt) then openSolo(player) end
 end)
 
 Players.PlayerAdded:Connect(function(player)
@@ -144,7 +169,15 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		event:FireClient(player, "catalog", catalog)
 		local menu = soloMenus[player]
 		event:FireClient(player, "state", if session then session:snapshot(player) elseif menu then soloState(menu) else lobbyState())
-		if not session and not menu then event:FireClient(player, "queue", matchmaking:snapshot(player)) end
+		if not session and not menu then
+			local snapshot = matchmaking:snapshot(player)
+			-- Native invite links can suggest a roster row, never authorize a party.
+			local launchData = player:GetJoinData().LaunchData
+			if type(launchData) == "string" then
+				snapshot.suggestedFriend = tonumber(launchData:match("^duo:(%d+)$") or "")
+			end
+			event:FireClient(player, "queue", snapshot)
+		end
 		return
 	end
 	local menu = soloMenus[player]
@@ -169,7 +202,13 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		end
 		return
 	end
-	if action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
+	if action == "quickSolo" and not launcher:get(player) then
+		matchmaking:cancelSingleTicket(player, value)
+		openSolo(player)
+		return
+	end
+	if action == "quickPlay" or action == "partyReady" or action == "partyLeave"
+		or action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
 		or action == "partyAccept" or action == "partyDecline" then
 		matchmaking:action(player, action, value)
 		return

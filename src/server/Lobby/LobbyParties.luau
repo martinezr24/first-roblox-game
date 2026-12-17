@@ -4,11 +4,23 @@ Parties.__index = Parties
 local INVITE_SECONDS = 30
 
 function Parties.new()
-	return setmetatable({ pending = {}, nextId = 0 }, Parties)
+	return setmetatable({ pending = {}, partners = {}, nextId = 0 }, Parties)
+end
+
+function Parties:pair(a, b)
+	if a == b or self.partners[a] or self.partners[b] or self.pending[a] or self.pending[b] then return false end
+	self.partners[a], self.partners[b] = b, a
+	return true
+end
+
+function Parties:unpair(player)
+	local partner = self.partners[player]
+	if partner then self.partners[player], self.partners[partner] = nil, nil end
+	return partner
 end
 
 function Parties:invite(sender, recipient, mode, now)
-	if sender == recipient or self.pending[sender] or self.pending[recipient] then return nil end
+	if sender == recipient or self.partners[sender] or self.partners[recipient] or self.pending[sender] or self.pending[recipient] then return nil end
 	self.nextId += 1
 	local invite = { id = self.nextId, sender = sender, recipient = recipient, mode = mode, expiresAt = now + INVITE_SECONDS }
 	self.pending[sender], self.pending[recipient] = invite, invite

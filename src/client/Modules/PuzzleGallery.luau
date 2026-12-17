@@ -283,7 +283,8 @@ function Gallery.mount(parent, catalog, onAction)
 	render = function()
 		local data = current
 		local solo = data.mode == "Solo"
-		subtitle.Text = if solo then "Find your next creation." else "Choose a mosaic together."
+		subtitle.Text = if progress.showTutorial and pageById.CozyCat == page then "Try Cozy Cat for your first mosaic."
+			elseif solo then "Find your next creation." else "Choose a mosaic together."
 		local choice = if solo then soloChoice else data.yourVote
 		local function selectionName(id)
 			local index = pageById[id]
@@ -326,6 +327,9 @@ function Gallery.mount(parent, catalog, onAction)
 			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(224, 224, 216)
 			card.outline.Thickness = if mine or theirs then 3 else 1
 			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Partner's pick" else ""
+			if progress.showTutorial and id == "CozyCat" and not theirs then
+				card.badge.Text = if mine then "✓ Starter pick" else "Try this first"
+			end
 			card.badge.TextColor3 = if theirs and not mine then PARTNER else SAGE
 		end
 	end

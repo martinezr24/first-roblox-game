@@ -36,6 +36,10 @@ function Profile.merge(value, batch, now)
 		if timestamp >= cutoff then profile.receipts[token] = timestamp end
 	end
 	for _, result in ipairs(batch) do
+		if result.dismissTutorial then
+			profile.tutorialDismissed = true
+			continue
+		end
 		-- Never replay a write after its deduplication window has elapsed.
 		assert(result.timestamp >= cutoff, "Completion receipt expired")
 		if profile.receipts[result.token] then continue end

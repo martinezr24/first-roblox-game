@@ -1,6 +1,6 @@
 # Duo Mosaic
 
-A 3D paint-by-number game. Visit Solo Studio on Mosaic Island to paint on your own, join Classic Duo to paint with a partner, or queue for a two-versus-two Mosaic Battle.
+Walk across a giant mosaic and paint it with a friend. From Mosaic Island, tap **Play** or visit a physical destination. Your completed artwork appears in the Mosaic Museum.
 
 ## Run the two Rojo projects
 
@@ -19,10 +19,31 @@ rojo build arena.project.json -o Arena.rbxl
 
 The default Rojo project is an alias for the lobby, so `rojo serve` still works. Use fresh test place files for the first sync. Existing saved places from before the split can contain a legacy `ServerScriptService.Server` folder. Check that only the new entry point runs before testing or publishing.
 
+## Play with a friend
+
+Open **Play** anywhere in the lobby. **Play with a Friend** lists available people in this server by display name and username. Tap a name to send a 30-second invitation. Acceptance queues the two players as one complete Classic Duo. They never need a third player to make a match. A full local host keeps the pair together until a slot opens. **Find a Partner** uses the same lobby's public queue. **Paint Solo** opens the existing Solo Studio gallery. A player waiting alone can choose **Leave queue and paint solo**.
+
+After the reveal, **Paint another together** reopens voting with the current partner. **Replay this puzzle** selects the previous picture for another round. Both partners still have to agree and ready up. **Return to plaza** returns the pair. Invited partners can browse the museum independently and use **Play with [name] → Paint together** when both are ready. Use **Leave party** to play independently. A random match ends at the plaza.
+
+### Local social and onboarding tests
+
+Use the lobby project with Studio's default mock storage. Test in portrait and landscape, including a short phone screen.
+
+1. **New player.** Open Play from spawn. Check the friend action is first, then choose Paint Solo. Start the recommended Easy puzzle, Cozy Cat. Move, pick a palette color, then walk over its matching tile. The hints should advance with your actions and disappear after painting. Check the actual paint controls and tile feedback throughout.
+2. **Skip and return.** Start a fresh mock server, tap **Skip tips** while painting and leave the board unfinished. Reopen Solo or join a Duo. The tips stay dismissed and the unfinished picture earns no credit. With the [isolated persistent test store](#test-progression-across-sessions), repeat after restarting Play with the same user ID. Anyone with previous artwork also bypasses onboarding.
+3. **Invite lifecycle.** Start three clients. A invites B. Try a conflicting invitation from C, decline on B, cancel from A, and let a fresh invitation expire. Check both sides after each action. Have C wait in Find a Partner while B accepts A. A and B should share one gallery and C should still be waiting. Try switching C directly to Solo.
+4. **Continue together.** Complete a new picture. Check the museum announcement, collection count and percentage on both clients. Choose another together, replay, then return to the plaza. Have A request another session and cancel readiness. Have both confirm, then return again. Leave the party and confirm Solo, invitations and public matchmaking are available again.
+5. **Interruption.** Disconnect during a pending invitation, during painting and after returning in a party. Check the remaining player can start another activity. Test the arch and Solo easel as alternate entry points. Use two independent pairs to check that voting, tips, and progress stay private to each session.
+
+### Published-experience checks
+
+- **Native invitations.** Use two eligible Roblox accounts in the Roblox app with access to the same published test experience. Choose **Play with a Friend → Invite Roblox friends**. Test closing the native prompt and sending an invitation. The client checks SocialService availability and handles failures. The recipient's launch data only suggests the inviter in the local roster. Tap that row and accept the in-game invitation to confirm the party. If Roblox sends the recipient to a different server, join the same lobby first. Studio can test the local roster and fallback. Native delivery and launch data require a real client test. [Roblox invitation prompts](https://create.roblox.com/docs/production/promotion/invite-prompts)
+- **Reserved return.** With both places configured for reserved launch, have an invited pair return together. The arena writes a short-lived server roster and sends its lookup key with the group. The lobby checks the source experience, place, roster membership, expiration and availability of both players. A party is restored only if both arrive in the same lobby within the return window. A split transfer, service outage or late arrival may require a new invitation. Check a failed transfer and verify both players can recover. Studio previews stay local. [Roblox teleport testing](https://create.roblox.com/docs/projects/teleport)
+
 ## Test Solo Studio in Roblox Studio
 
 1. Open the lobby project and press **Play**. Follow the blue path west to the framed easel and use **Browse puzzles**. Use the difficulty filters to try **Cozy Cat** (Easy), **Bumble Bee** (Medium), and **Koi Pond** (Hard). Choose **Start painting** and confirm the arena opens without waiting for a partner.
-2. Walk across tiles using different colors. Confirm all puzzle colors are assigned to you, only matching tiles clear, and the percentage and elapsed timer update. Finish an Easy puzzle and check the overhead reveal and solo results. Replay it and verify the board and timer reset. Try **Choose another puzzle**, then **Return to plaza**.
+2. Walk across tiles using different colors. Confirm all puzzle colors are assigned to you, only matching tiles clear, and the percentage and elapsed timer update. Finish an Easy puzzle and check the overhead reveal and solo results. Replay it and verify the board and timer reset. Try **Paint another mosaic**, then **Return to plaza**.
 3. Run **Server & Clients** with three clients. Start Solo on one client and form a Classic Duo on the other two. Check that paint, progress, and completion stay in their own arenas. Return the solo player to the island while the duo keeps playing, then repeat with the duo returning first. While queued or responding to an invitation, the Solo Studio prompt should direct the player to clear that activity before opening the solo gallery.
 4. Use Studio's device emulator in portrait and landscape. Tap the Solo Studio prompt, scroll the gallery, change difficulty, start a round, and use the movement control and palette. Check that the percentage, clock, and completion actions stay readable on a small viewport.
 5. To test the standalone arena with one client, set `StudioArenaMode = "Solo"` in `PlaceConfig.luau` and open the arena project. The preview starts the configured `InitialPuzzleId` immediately. Restore `"ClassicDuo"` to preview the two-player flow.
@@ -60,7 +81,7 @@ The setting applies to Classic Duo in both Studio projects. Live servers use the
 
 ## Match launch and admission
 
-The lobby owns invitations and the in-memory queue. Both launchers implement `get(player)` and `start(mode, members, puzzleId?)`. A successful start claims each player before asynchronous work. The local launcher starts a painting session immediately. The reserved launcher writes an ephemeral admission record and uses that record's server-generated match ID as the reserved server ID. Synchronous and asynchronous teleport failures are handled, and locks guard against duplicate launch attempts. Queue tickets stay local. [Roblox reserved server routing](https://create.roblox.com/docs/projects/teleport-private-servers)
+The lobby owns invitations and the in-memory queue. Both launchers implement `get(player)` and `start(mode, members, puzzleId?)`. A successful start claims each player before asynchronous work. The local launcher starts a painting session immediately. The reserved launcher also accepts an optional fourth argument identifying an invited Duo. It writes an ephemeral admission record and uses that record's server-generated match ID as the reserved server ID. Synchronous and asynchronous teleport failures are handled, and locks guard against duplicate launch attempts. Queue tickets stay local. [Roblox reserved server routing](https://create.roblox.com/docs/projects/teleport-private-servers)
 
 The arena looks up the record by its server's private server ID. The record contains a version, match ID, mode, initial puzzle, ordered user IDs, source and destination place IDs, and admission deadline. The arena checks Roblox's server-reported origin and verifies all participants before it atomically claims the record for its own job. The session never reads match configuration from client data or teleport payloads. The server sends a correlation nonce solely to identify outbound teleport failure callbacks. The admission record expires after two minutes and unfinished boards stay in the session. Completed artwork uses the separate player store. [Roblox MemoryStore hash maps](https://create.roblox.com/docs/cloud-services/memory-stores/hash-map)
 
@@ -113,6 +134,8 @@ Illustrative data for a player who first finished Cozy Cat with a partner, then 
     receipts = { ["matchA:1"] = 1797500000, ["matchB:1"] = 1797500200 },
 }
 ```
+
+The optional profile flag `tutorialDismissed` is saved through the same retry worker when a player skips or finishes the tips. Only a seated player on an active Solo or Duo board can request dismissal. The preference never adds a puzzle record, receipt or best time.
 
 New records also store a server-only optional `discoveryToken` identifying the first accepted round. A retry after an ambiguous save preserves this token. Existing version 1 records without a token already count as collected. The first timestamp uses Unix seconds. A Solo first finish omits the partner ID. Each puzzle's count covers both modes. Sum the counts for lifetime finishes. A collection's percentage uses distinct completed puzzle IDs divided by its playable catalog size. Replays improve times and increment counts without advancing that percentage. The gallery displays the current mode's best when available and labels the other mode's time when it is the only one recorded. Filters affect the cards and leave the collection total intact.
 

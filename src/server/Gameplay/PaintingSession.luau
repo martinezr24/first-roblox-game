@@ -89,6 +89,10 @@ function PaintingSession.new(config, origin, members, event)
 	function self:action(player, action, value)
 		local slot = seatFor(player)
 		if not slot then return end
+		if action == "dismissTutorial" and self.phase == "playing" then
+			PlayerData.dismissTutorial(player)
+			return
+		end
 		if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" and action ~= "soloStart" then return end
 		local now = os.clock()
 		local times = lastAction[player] or {}

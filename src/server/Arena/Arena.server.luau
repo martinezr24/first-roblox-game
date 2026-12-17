@@ -66,7 +66,15 @@ local function returnGroup(members, message)
 		warn("Arena return failed", player.UserId, reason)
 		sendStatus(player, "The lobby could not open. Try returning again.", "Return to plaza")
 	end
-	if not Transfer.send(settings.LobbyPlaceId, members, nil, failed) then
+	local partyReturn
+	if #members == 2 and config and config.mode == "ClassicDuo" and config.paired then
+		local key = "party-" .. HttpService:GenerateGUID(false)
+		local ok = pcall(Handoff.write, {
+			matchId = key, userIds = config.userIds, expiresAt = os.time() + 90,
+		})
+		if ok then partyReturn = key end
+	end
+	if not Transfer.send(settings.LobbyPlaceId, members, nil, failed, partyReturn) then
 		for _, player in ipairs(members) do failed(player, "Return unavailable") end
 	end
 end
