@@ -7,8 +7,11 @@ function LocalQueue.new()
 end
 
 function LocalQueue:add(mode, members, joinedAt)
+	if #members == 0 then return false end
+	local seen = {}
 	for _, player in ipairs(members) do
-		if self.byPlayer[player] then return false end
+		if self.byPlayer[player] or seen[player] then return false end
+		seen[player] = true
 	end
 	local ticket = { mode = mode, members = members, joinedAt = joinedAt }
 	table.insert(self.tickets, ticket)
@@ -30,14 +33,24 @@ end
 
 -- Return a full group without consuming it. The caller removes tickets after
 -- the session host accepts the group, so a full host never drops a queue entry.
-function LocalQueue:nextGroup(mode, requiredPlayers)
-	local singles = {}
+function LocalQueue:nextGroup(mode, teamCount, playersPerTeam)
+	-- Enabled modes currently accept single players and two-player tickets.
+	-- Ordered, contiguous team slots carry the solved grouping into the arena.
+	local team, members = {}, {}
 	for _, ticket in ipairs(self.tickets) do
 		if ticket.mode == mode then
-			if #ticket.members == requiredPlayers then return ticket.members end
-			if #ticket.members == 1 then
-				table.insert(singles, ticket.members[1])
-				if #singles == requiredPlayers then return singles end
+			local group
+			if #ticket.members == playersPerTeam then
+				group = ticket.members
+			elseif #ticket.members == 1 then
+				table.insert(team, ticket.members[1])
+				if #team == playersPerTeam then
+					group, team = team, {}
+				end
+			end
+			if group then
+				for _, player in ipairs(group) do table.insert(members, player) end
+				if #members == teamCount * playersPerTeam then return members end
 			end
 		end
 	end

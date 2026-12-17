@@ -33,14 +33,18 @@ end
 local function placeCharacter(player, character)
 	if not character:WaitForChild("HumanoidRootPart", 10) or player.Character ~= character then return end
 	local session = localHost:get(player)
-	LocalLauncher.move(player, if session then session.world.spawnPosition else plazaPosition(player))
+	if session and session.spawnPlayer then
+		session:spawnPlayer(player)
+	else
+		LocalLauncher.move(player, if session then session.world.spawnPosition else plazaPosition(player))
+	end
 end
 local function onPlayer(player)
 	player.CharacterAdded:Connect(function(character) placeCharacter(player, character) end)
 	if player.Character then task.spawn(placeCharacter, player, player.Character) end
 end
 local function lobbyState(message)
-	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Visit Solo Studio or Classic Duo." }
+	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Pick a studio or try Mosaic Battle." }
 end
 local function closeSession(session, leaving, message)
 	localHost:close(session)
@@ -65,7 +69,7 @@ if reserved then
 			soloMenus[player] = menu
 			event:FireClient(player, "state", soloState(menu))
 		else
-			matchmaking:open(player, "ClassicDuo", "The arena could not open. Join the queue to try again.")
+			matchmaking:open(player, config.mode, "The arena could not open. Join the queue to try again.")
 		end
 		matchmaking:refresh()
 	end)
@@ -86,6 +90,9 @@ end
 
 Island.prompt.Triggered:Connect(function(player)
 	if canUsePrompt(player, Island.prompt) then matchmaking:open(player, "ClassicDuo") end
+end)
+Island.battlePrompt.Triggered:Connect(function(player)
+	if canUsePrompt(player, Island.battlePrompt) then matchmaking:open(player, "MosaicBattle") end
 end)
 Island.soloPrompt.Triggered:Connect(function(player)
 	if not canUsePrompt(player, Island.soloPrompt) or launcher:get(player) then return end
@@ -110,7 +117,7 @@ Players.PlayerRemoving:Connect(function(player)
 	matchmaking:remove(player)
 	if reserved then launcher:remove(player) end
 	local session = localHost:get(player)
-	if session then closeSession(session, player, "Your partner left. Find a new partner at Classic Duo.") end
+	if session and not localHost:departBattle(player) then closeSession(session, player, "Your partner left. Find a new partner at Classic Duo.") end
 	task.defer(matchmaking.refresh, matchmaking)
 end)
 for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
@@ -153,7 +160,12 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	end
 	if not session or clientSessionId ~= session.id then return end
 	if action == "leave" then
-		closeSession(session, nil, if session.mode == "Solo" then "Welcome back to Mosaic Island." else "Your pair returned to Mosaic Island.")
+		if localHost:departBattle(player) then
+			LocalLauncher.move(player, plazaPosition(player))
+			event:FireClient(player, "state", lobbyState("Welcome back to Mosaic Island."))
+		else
+			closeSession(session, nil, if session.mode == "Solo" then "Welcome back to Mosaic Island." else "Your pair returned to Mosaic Island.")
+		end
 		matchmaking:refresh()
 		matchmaking:step()
 	else

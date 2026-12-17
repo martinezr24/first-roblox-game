@@ -7,6 +7,8 @@ local Modes = require(Shared.ModeConfig)
 local server = script.Parent.Parent
 local MatchConfig = require(server.Gameplay.MatchConfig)
 local LocalLauncher = require(server.Gameplay.LocalLauncher)
+local BattleSession = require(server.Gameplay.BattleSession)
+local random = Random.new()
 local settings = require(server.Infrastructure.PlaceConfig)
 local preview = RunService:IsStudio()
 local previewMode = settings.StudioArenaMode
@@ -82,7 +84,7 @@ local function tryStart()
 			if #members == count then break end
 		end
 		if #members ~= count then return end
-		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), previewMode, settings.InitialPuzzleId, members)
+		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), previewMode, if previewMode == "MosaicBattle" then BattleSession.pickPuzzle(nil, random) else settings.InitialPuzzleId, members)
 	else
 		if not config then return end
 		for _, id in ipairs(config.userIds) do
@@ -116,7 +118,7 @@ local function admit(player)
 		local origin = player:GetJoinData()
 		if not config or not MatchConfig.contains(config, player.UserId)
 			or origin.SourcePlaceId ~= settings.LobbyPlaceId or origin.SourceGameId ~= game.GameId then
-			player:Kick("Open Classic Duo from Mosaic Island to enter an arena.")
+			player:Kick("Open a studio from Mosaic Island to enter an arena.")
 			return
 		end
 		if closed or active then
@@ -132,12 +134,16 @@ local function admit(player)
 	player.CharacterAdded:Connect(function(character)
 		if character:WaitForChild("HumanoidRootPart", 10) and player.Character == character then
 			local session = host:get(player)
-			LocalLauncher.move(player, if session then session.world.spawnPosition else Vector3.new(0, 9, 43))
+			if session and session.spawnPlayer then
+				session:spawnPlayer(player)
+			else
+				LocalLauncher.move(player, if session then session.world.spawnPosition else Vector3.new(0, 9, 43))
+			end
 		end
 	end)
 	if not closed then
 		local mode = if preview then previewMode else config.mode
-		sendStatus(player, if mode == "Solo" then "Opening your studio…" else "Waiting for your partner to arrive.")
+		sendStatus(player, if mode == "Solo" then "Opening your studio…" else "Waiting for players to arrive.")
 	end
 	tryStart()
 end
@@ -145,11 +151,38 @@ end
 Players.PlayerAdded:Connect(function(player)
 	if not booting then admit(player) end
 end)
+local function leaveBattle(player, voluntary)
+	if not host:departBattle(player) then return false end
+	local remaining = false
+	for _, member in ipairs(active.players) do
+		if host:get(member) == active then remaining = true break end
+	end
+	if not remaining then
+		active, closed = nil, true
+		if preview then
+			for member in pairs(admitted) do
+				sendStatus(member, "Battle preview ended.", "Start another preview")
+			end
+		end
+	end
+	if voluntary then
+		if preview then
+			LocalLauncher.move(player, Vector3.new(0, 9, 43))
+			sendStatus(player, if remaining then "Waiting for the other players to leave the preview." else "Battle preview ended.",
+				if remaining then nil else "Start another preview")
+		else
+			admitted[player] = nil
+			returnGroup({player}, "Returning to Mosaic Island…")
+		end
+	end
+	return true
+end
 Players.PlayerRemoving:Connect(function(player)
 	local wasAdmitted = admitted[player]
 	admitted[player], notices[player] = nil, nil
-	if wasAdmitted and (host:get(player) or not preview) then
-		finish(player, "Your partner left. Returning to Mosaic Island.")
+	if leaveBattle(player, false) then return end
+	if wasAdmitted and (host:get(player) or (not preview and not active)) then
+		finish(player, "A player left. Returning to Mosaic Island.")
 	elseif preview and wasAdmitted then
 		task.defer(tryStart)
 	end
@@ -162,7 +195,7 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 			phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "", message = "Opening the arena…",
 		})
 	elseif action == "arenaReturn" and not session and notices[player] and notices[player].arenaButton then
-		if preview and admitted[player] then
+		if preview and admitted[player] and not active then
 			closed, starting = false, false
 			for member in pairs(admitted) do
 				sendStatus(member, if previewMode == "Solo" then "Opening your studio…" else "Waiting for your partner to arrive.")
@@ -173,6 +206,7 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 		end
 	elseif session and sessionId == session.id then
 		if action == "leave" then
+			if leaveBattle(player, true) then return end
 			finish(nil, if preview then "Arena preview ended." else "Returning to Mosaic Island…")
 		else
 			session:action(player, action, value)
@@ -184,7 +218,7 @@ RunService.Heartbeat:Connect(function(dt) host:step(dt) end)
 
 if preview then
 	assert(Catalog.get(settings.InitialPuzzleId), "Invalid initial puzzle")
-	assert(previewMode == "Solo" or previewMode == "ClassicDuo", "Invalid Studio arena preview mode")
+	assert(Modes.enabled[previewMode] ~= nil, "Invalid Studio arena preview mode")
 elseif Handoff then
 	local ok, record
 	for attempt = 1, 3 do
@@ -201,6 +235,6 @@ booting = false
 for _, player in ipairs(Players:GetPlayers()) do admit(player) end
 if not preview then
 	task.delay(45, function()
-		if not active then finish(nil, "Your partner did not arrive. Returning to Mosaic Island.") end
+		if not active then finish(nil, "The full group did not arrive. Returning to Mosaic Island.") end
 	end)
 end

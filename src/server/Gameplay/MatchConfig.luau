@@ -8,8 +8,10 @@ function MatchConfig.validate(config)
 		or #config.matchId < 1 or #config.matchId > 64 or not config.matchId:match("^[%w%-]+$")
 		or type(config.mode) ~= "string" or type(config.puzzleId) ~= "string" then return false end
 	local mode = Modes.enabled[config.mode]
-	if not mode or not Catalog.get(config.puzzleId) or type(config.userIds) ~= "table"
+	local puzzle = Catalog.get(config.puzzleId)
+	if not mode or not puzzle or type(config.userIds) ~= "table"
 		or #config.userIds ~= mode.requiredPlayers then return false end
+	if config.mode == "MosaicBattle" and puzzle.difficulty ~= "Easy" and puzzle.difficulty ~= "Medium" then return false end
 	local seen = {}
 	for index, id in pairs(config.userIds) do
 		if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > mode.requiredPlayers

@@ -25,7 +25,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 			end
 		end
 		table.sort(roster, function(a, b) return a.username < b.username end)
-		local status = { roster = roster, message = message }
+		local status = { roster = roster, message = message, mode = (ticket and ticket.mode) or (invite and invite.mode) or access[player] }
 		if ticket then
 			status.joinedAt = ticket.joinedAt
 			status.withFriend = #ticket.members > 1
@@ -46,7 +46,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 	end
 	function self:open(player, mode, message)
 		if inLobby(player) and Modes[mode] then
-			access[player] = mode
+			if available(player) then access[player] = mode end
 			send(player, "queueOpen", self:snapshot(player, message))
 		end
 	end
@@ -72,7 +72,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		end
 		for mode, config in pairs(Modes) do
 			while true do
-				local members = queue:nextGroup(mode, config.requiredPlayers)
+				local members = queue:nextGroup(mode, config.teamCount, config.playersPerTeam)
 				if not members then break end
 				local valid = true
 				for _, player in ipairs(members) do
@@ -87,7 +87,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 					for _, player in ipairs(members) do
 						queue:remove(player)
 						access[player] = nil
-						send(player, "matchFound")
+						send(player, "matchFound", mode)
 					end
 					changed = true
 				end
@@ -127,7 +127,9 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 			if invite and invite.id == value and (action == "partyDecline" or invite.recipient == player) then
 				parties:remove(player)
 				if action == "partyAccept" and now < invite.expiresAt and available(invite.sender) and available(invite.recipient) then
-					queue:add(invite.mode, {invite.sender, invite.recipient}, now)
+					if queue:add(invite.mode, {invite.sender, invite.recipient}, now) then
+						access[invite.sender], access[invite.recipient] = invite.mode, invite.mode
+					end
 				else
 					notify(invite.sender, "The invitation ended.")
 					notify(invite.recipient, "The invitation ended.")

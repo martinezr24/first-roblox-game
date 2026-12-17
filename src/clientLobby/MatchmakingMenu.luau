@@ -1,11 +1,13 @@
 local RunService = game:GetService("RunService")
 local Menu = {}
+local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig"))
 local INK = Color3.fromRGB(62, 56, 77)
 local PAPER = Color3.fromRGB(255, 247, 230)
 local MINT = Color3.fromRGB(179, 221, 195)
 local LILAC = Color3.fromRGB(228, 213, 247)
 
 type QueueStatus = {
+	mode: string?,
 	joinedAt: number?,
 	withFriend: boolean?,
 	invite: { id: number, incoming: boolean, name: string }?,
@@ -93,8 +95,10 @@ function Menu.mount(playerGui, send)
 	local function updateClock()
 		if not inLobby or not state.joinedAt then return end
 		local duration = clockText()
-		chip.Text = "Matchmaking · " .. duration
-		detail.Text = if state.withFriend then "Queued together · " .. duration else "Finding a partner in this server · " .. duration
+		local battle = state.mode == "MosaicBattle"
+		chip.Text = (if battle then "Battle queue · " else "Matchmaking · ") .. duration
+		detail.Text = if state.withFriend then "Queued together · " .. duration
+			elseif battle then "Finding a 2v2 match · " .. duration else "Finding a partner in this server · " .. duration
 	end
 	local function render()
 		panel.Visible = inLobby and opened
@@ -103,13 +107,16 @@ function Menu.mount(playerGui, send)
 		second.Visible = true
 		first.Visible = true
 		if not inLobby then return end
+		local battle = state.mode == "MosaicBattle"
+		local mode = Modes.enabled[state.mode or "ClassicDuo"]
+		title.Text = mode.displayName
 		if state.joinedAt then
 			first.Text, second.Text = "Cancel matchmaking", "Keep exploring"
 			updateClock()
 		elseif state.invite then
-			chip.Text = if state.invite.incoming then "New duo invitation" else "Duo invitation pending"
+			chip.Text = if state.invite.incoming then "New team invitation" else "Invitation pending"
 			if state.invite.incoming then
-				detail.Text = state.invite.name .. " invited you to paint together."
+				detail.Text = state.invite.name .. (if battle then " invited you to team up for Battle." else " invited you to paint together.")
 				first.Text, second.Text = "Accept invitation", "Decline"
 			else
 				detail.Text = "Waiting for " .. state.invite.name .. " to accept."
@@ -131,8 +138,9 @@ function Menu.mount(playerGui, send)
 				row.Activated:Connect(function() send("partyInvite", candidate.id) end)
 			end
 		else
-			detail.Text = "Paint a shared mosaic with one other player."
-			first.Text, second.Text = "Find a Partner", "Play with a Friend"
+			detail.Text = if battle then "Two teams race to finish the same mosaic." else "Paint a shared mosaic with one other player."
+			first.Text = if battle then "Queue as a single player" else "Find a Partner"
+			second.Text = if battle then "Queue with a Friend" else "Play with a Friend"
 		end
 	end
 	function api:setLobby(visible)

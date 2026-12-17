@@ -4,8 +4,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local Modes = require(shared:WaitForChild("ModeConfig"))
-local PuzzleState = require(shared:WaitForChild("PuzzleState"))
-local ColorAssignment = require(script.Parent.ColorAssignment)
+local PaintBoard = require(script.Parent.PaintBoard)
 local settings = require(script.Parent.Parent.Infrastructure.PlaceConfig)
 local MosaicWorld = require(script.Parent:WaitForChild("MosaicWorld"))
 local PaintingSession = {}
@@ -31,26 +30,12 @@ function PaintingSession.new(config, origin, members, event)
 	for _, player in ipairs(members) do
 		table.insert(seats, { player = player, vote = defaultId, ready = false, selected = "" })
 	end
-	local puzzleId, puzzle, state, palettes, allowed, remaining, colors
+	local puzzleId, board
 	local contributions, lastAction = {}, {}
 	local startedAt, completionTime, elapsed = nil, nil, 0
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
 	local function seatFor(player)
 		for index, seat in ipairs(seats) do if seat.player == player then return index end end
 		return nil
-	end
-	local function nextColor(slot)
-		for _, key in ipairs(palettes[slot]) do if remaining[key] > 0 then return key end end
-		return ""
-	end
-	local function tileUnder(player)
-		local character = player and player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0 or humanoid.FloorMaterial == Enum.Material.Air then return nil end
-		local hit = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), params)
-		return hit and hit.Instance or nil
 	end
 	function self:snapshot(player)
 		local slot = seatFor(player)
@@ -65,11 +50,11 @@ function PaintingSession.new(config, origin, members, event)
 		return {
 			sessionId = id, mode = self.mode, arenaName = world.instance.Name, arenaOrigin = origin,
 			phase = self.phase, puzzleId = puzzleId or "", roundId = self.roundId,
-			seat = slot, colorRule = colorRule, allowedColors = palettes and palettes[slot] or {}, selected = seats[slot].selected,
+			seat = slot, colorRule = colorRule, allowedColors = board and board.palettes[slot] or {}, selected = seats[slot].selected,
 			individual = contributions[player.UserId] or 0, partnerName = partner and partner.DisplayName or "",
 			partnerIndividual = partner and contributions[partner.UserId] or 0,
-			completed = state and state.completed or 0, total = state and state.total or 0,
-			active = true, finished = self.phase == "complete", remaining = remaining or {},
+			completed = board and board.state.completed or 0, total = board and board.state.total or 0,
+			active = true, finished = self.phase == "complete", remaining = board and board.remaining or {},
 			roundStartedAt = startedAt, completionTime = completionTime or 0, scores = scores,
 			yourVote = seats[slot].vote, partnerVote = partnerSeat and partnerSeat.vote or "",
 			yourReady = seats[slot].ready, partnerReady = partnerSeat and partnerSeat.ready or false,
@@ -84,30 +69,14 @@ function PaintingSession.new(config, origin, members, event)
 	local function startRound(idValue)
 		local definition = Catalog.get(idValue)
 		if not definition then return end
-		puzzle, puzzleId = definition, idValue
-		state = PuzzleState.new(puzzle)
-		palettes = ColorAssignment.forSeats(colorRule, puzzle, #seats)
-		remaining, colors, allowed = {}, {}, {}
-		for _, entry in ipairs(puzzle.colors) do remaining[entry.key], colors[entry.key] = 0, entry.color end
-		for _, row in ipairs(puzzle.rows) do
-			for column = 1, puzzle.width do
-				local key = string.sub(row, column, column)
-				if remaining[key] then remaining[key] += 1 end
-			end
-		end
-		for index, keys in ipairs(palettes) do
-			local lookup = {}
-			for _, key in ipairs(keys) do lookup[key] = true end
-			allowed[index] = lookup
-		end
+		puzzleId = idValue
 		contributions, completionTime = {}, nil
 		self.roundId += 1
-		world:build(puzzle, self.roundId)
-		params.FilterDescendantsInstances = { world.tiles }
+		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
 		for index, seat in ipairs(seats) do
-			seat.selected, seat.ready = nextColor(index), false
+			seat.selected, seat.ready = board:nextColor(index), false
 			if solo then seat.vote = idValue end
-			seat.ignore = tileUnder(seat.player)
+			seat.ignore = board:tileUnder(seat.player)
 		end
 		startedAt = workspace:GetServerTimeNow()
 		self.phase = "playing"
@@ -144,7 +113,7 @@ function PaintingSession.new(config, origin, members, event)
 				if choice == MYSTERY then choice = catalog[random:NextInteger(1, #catalog)].id end
 				startRound(choice)
 			else self:broadcast() end
-		elseif self.phase == "playing" and action == "select" and type(value) == "string" and allowed[slot][value] then
+		elseif self.phase == "playing" and action == "select" and board:allows(slot, value) then
 			seats[slot].selected = value
 			self:broadcast()
 		elseif (self.phase == "complete" or self.phase == "playing") and action == "choose" then
@@ -167,34 +136,27 @@ function PaintingSession.new(config, origin, members, event)
 		if elapsed < 0.05 then return end
 		elapsed = 0
 		if self.phase ~= "playing" then return end
-		for i, seat in ipairs(seats) do
-			local tile = tileUnder(seat.player)
+		for index, seat in ipairs(seats) do
+			local tile = board:tileUnder(seat.player)
 			if tile ~= seat.ignore then
 				seat.ignore = nil
-				if tile then
-					local row, column = tile:GetAttribute("Row"), tile:GetAttribute("Column")
-					if row and column then
-						local key = string.sub(puzzle.rows[row], column, column)
-						if allowed[i][key] and state:paintFor(row, column, seat.selected) == "painted" then
-							contributions[seat.player.UserId] = (contributions[seat.player.UserId] or 0) + 1
-							remaining[key] -= 1
-							if remaining[key] == 0 then
-								for slot, teammate in ipairs(seats) do
-									if teammate.selected == key then teammate.selected = nextColor(slot) end
-								end
-							end
-							if state:isComplete() then
-								completionTime = math.max(0, workspace:GetServerTimeNow() - startedAt)
-								self.phase = "complete"
-							end
-							tile.Color = colors[key]
-							local label = world.labelMap[(row - 1) * puzzle.width + column]
-							if label then label.Visible = false end
-							for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column) end
-							self:broadcast()
-							if state:isComplete() then break end
+				local key = seat.selected
+				local row, column, exhausted = board:paint(tile, index, key)
+				if row then
+					local userId = seat.player.UserId
+					contributions[userId] = (contributions[userId] or 0) + 1
+					if exhausted then
+						for slot, teammate in ipairs(seats) do
+							if teammate.selected == key then teammate.selected = board:nextColor(slot) end
 						end
 					end
+					if board.state:isComplete() then
+						completionTime = math.max(0, workspace:GetServerTimeNow() - startedAt)
+						self.phase = "complete"
+					end
+					for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column) end
+					self:broadcast()
+					if board.state:isComplete() then break end
 				end
 			end
 		end

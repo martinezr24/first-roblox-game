@@ -1,7 +1,7 @@
 local definitions = {
 	Solo = { displayName = "Solo Studio", teamCount = 1, playersPerTeam = 1, enabled = true },
 	ClassicDuo = { displayName = "Classic Duo", teamCount = 1, playersPerTeam = 2, enabled = true, matchmaking = true },
-	MosaicBattle = { displayName = "Mosaic Battle", teamCount = 2, playersPerTeam = 2 },
+	MosaicBattle = { displayName = "Mosaic Battle", teamCount = 2, playersPerTeam = 2, enabled = true, matchmaking = true },
 	CoopTrio = { displayName = "Co-op Trio", teamCount = 1, playersPerTeam = 3 },
 	CoopQuartet = { displayName = "Co-op Quartet", teamCount = 1, playersPerTeam = 4 },
 }

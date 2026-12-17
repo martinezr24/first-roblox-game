@@ -1,6 +1,6 @@
 # Duo Mosaic
 
-A 3D paint-by-number game. Visit Solo Studio on Mosaic Island to paint on your own, or join the Classic Duo queue to paint with a partner.
+A 3D paint-by-number game. Visit Solo Studio on Mosaic Island to paint on your own, join Classic Duo to paint with a partner, or queue for a two-versus-two Mosaic Battle.
 
 ## Run the two Rojo projects
 
@@ -26,6 +26,16 @@ The default Rojo project is an alias for the lobby, so `rojo serve` still works.
 3. Run **Server & Clients** with three clients. Start Solo on one client and form a Classic Duo on the other two. Check that paint, progress, and completion stay in their own arenas. Return the solo player to the island while the duo keeps playing, then repeat with the duo returning first. While queued or responding to an invitation, the Solo Studio prompt should direct the player to clear that activity before opening the solo gallery.
 4. Use Studio's device emulator in portrait and landscape. Tap the Solo Studio prompt, scroll the gallery, change difficulty, start a round, and use the movement control and palette. Check that the percentage, clock, and completion actions stay readable on a small viewport.
 5. To test the standalone arena with one client, set `StudioArenaMode = "Solo"` in `PlaceConfig.luau` and open the arena project. The preview starts the configured `InitialPuzzleId` immediately. Restore `"ClassicDuo"` to preview the two-player flow.
+
+## Test Mosaic Battle with four Studio clients
+
+1. Sync the lobby project and start **Server & Clients** with four clients. Go east from the plaza to the crossed paintbrushes and open **Mosaic Battle**. Queue two clients as single players. On a third client, choose **Queue with a Friend**, invite the fourth, and accept on that client. Confirm the party shares a team. Repeat with four singles and, separately, with two parties.
+2. Check that Coral and Sky face identical Easy or Medium boards from equally distant starting positions. Move during the countdown and confirm nobody can paint until it ends. Select any color, paint matching tiles, and confirm both teams see the same clock and percentages. Try crossing the clear divider or painting the other team's board.
+3. Finish a board to check **Victory** and **Defeat** with all four contributions. To test the timeout quickly, set `BattleRoundSeconds = 15` in `src/server/Infrastructure/PlaceConfig.luau` and restart the playtest. Let time expire once with one team ahead and once with equal counts. A lead wins and equal counts draw. If both teams finish on the same server update, the round also draws.
+4. Vote for a **Rematch** from each client. The next round starts after all four vote and keeps the same teammates. Disconnect or return to the plaza from one client during a round and check that the other team wins by forfeit. The remaining players can read the result and return individually. Test that a Battle and a separate Solo or Duo can progress without affecting each other when enough clients are available.
+5. Check the results, team bars, palette, and countdown in the device emulator. For a standalone arena preview, set `StudioArenaMode = "MosaicBattle"` and start the arena project with four clients. Restore the timer and preview settings after testing.
+
+The default time limit is 180 seconds. Battle uses the same server-side board and walk-to-paint logic as Solo and Duo. The queue fills contiguous team slots so a two-person ticket stays together. Both launchers carry the same server-selected puzzle and ordered roster into the session. Battle runs separate boards and raycast filters for each team, with a shared server clock. Each board uses a single number surface and the existing lightweight painting effects.
 
 ## Test Classic Duo in Roblox Studio
 

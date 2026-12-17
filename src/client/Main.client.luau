@@ -98,7 +98,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 	if kind == "queue" or kind == "queueOpen" then
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
-		matchmaking:flash("Partner found! Choose a puzzle together.")
+		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" else "Partner found! Choose a puzzle together.")
 	elseif kind == "catalog" and not hud then
 		task.spawn(function()
 			local folder = shared:WaitForChild("Puzzles")
