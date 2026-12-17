@@ -3,6 +3,8 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local PuzzleGallery = require(script.Parent:WaitForChild("PuzzleGallery"))
+local Art = require(script.Parent:WaitForChild("ArtworkUI"))
+local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
 local HUD = {}
 local CORAL, SKY = Color3.fromRGB(199, 101, 123), Color3.fromRGB(74, 141, 184)
 local INK, PAPER = Color3.fromRGB(70, 68, 78), Color3.fromRGB(255, 252, 247)
@@ -97,10 +99,29 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
 	local saveStatus = label(results, UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21), "", Enum.Font.Gotham, 12)
+	local savedProgress
+	local function updateResult()
+		if not current or current.phase ~= "complete" or current.mode == "MosaicBattle" then return end
+		local saved = savedProgress and savedProgress.lastSave
+		if not saved or saved.sessionId ~= current.sessionId or saved.roundId ~= current.roundId then
+			saveStatus.Text = if savedProgress and savedProgress.status == "retrying" then "Save pending · Retrying…" else "Saving artwork…"
+			return
+		end
+		resultTitle.Text = if saved.added then "Added to your museum!" else "Mosaic complete!"
+		for _, group in ipairs(Catalog.collections(catalog)) do
+			if group.collection.id == currentPuzzle.collectionId then
+				local count, percent = Art.totals(group.puzzles, savedProgress.completed)
+				saveStatus.Text = string.format("%s  ·  %d/%d collected  ·  %d%%", group.collection.name, count, #group.puzzles, percent)
+				break
+			end
+		end
+	end
+	saveStatus.TextScaled = true
+	make("UITextSizeConstraint", { MaxTextSize = 13 }, saveStatus)
 	function api:setProgress(data)
+		savedProgress = data
 		gallery:setProgress(data)
-		saveStatus.Text = if data.status == "ready" then "" elseif data.status == "retrying" then "Save pending · Retrying…"
-			else "Saving artwork…"
+		if results.Visible then updateResult() end
 	end
 	local function formatTime(duration)
 		local seconds = math.max(0, math.floor(duration))
@@ -272,6 +293,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			results.Size = UDim2.new(0.84, 0, 0, resultHeight)
 			resultTitle.Text = if battleRound then (if won then "Victory" elseif data.winner == 0 then "Draw" else "Defeat")
 				elseif solo then "Solo mosaic complete!" else "Mosaic complete!"
+			updateResult()
 			resultTitle.BackgroundTransparency = if battleRound then 0 else 1
 			resultTitle.BackgroundColor3 = if won then Color3.fromRGB(205, 235, 210) elseif battleRound and data.winner == 0 then Color3.fromRGB(224, 218, 243) else Color3.fromRGB(248, 218, 226)
 			choose.Visible = not battleRound

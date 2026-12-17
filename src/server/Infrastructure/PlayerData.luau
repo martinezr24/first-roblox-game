@@ -47,10 +47,16 @@ local function publish(state)
 	local completed = {}
 	if state.profile then
 		for id, record in pairs(state.profile.puzzles) do
-			completed[id] = { bestSeconds = record.bestSeconds }
+			completed[id] = {
+				bestSeconds = record.bestSeconds,
+				firstCompletedAt = record.firstCompletedAt,
+				count = record.count,
+			}
 		end
 	end
-	remote:FireClient(player, "progress", { status = status, loaded = state.profile ~= nil, completed = completed })
+	remote:FireClient(player, "progress", {
+		status = status, loaded = state.profile ~= nil, completed = completed, lastSave = state.lastSave,
+	})
 end
 
 -- One worker per user. Snapshot pending results before yielding and acknowledge
@@ -74,6 +80,13 @@ local function run(state)
 		end
 		state.failed = not ok
 		if ok then
+			local saved = batch[#batch]
+			if saved then
+				state.lastSave = {
+					sessionId = saved.sessionId, roundId = saved.roundId,
+					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
+				}
+			end
 			state.profile = result
 			for _ = 1, #batch do table.remove(state.pending, 1) end
 			delay = 1
@@ -142,6 +155,29 @@ function PlayerData.start(event)
 	end)
 end
 
+-- A reserved arena can still be flushing a save when the lobby loads. Discard
+-- a late read if a local update or a new connection has superseded it.
+function PlayerData.refresh(player)
+	local state = states[player.UserId]
+	if mock or not state or state.player ~= player or state.running or not state.profile then return end
+	if state.refreshing or os.clock() < (state.nextRefresh or 0) then return end
+	state.nextRefresh = os.clock() + 5
+	state.refreshing = true
+	local before = state.profile
+	task.spawn(function()
+		local ok, latest = pcall(load, state.key)
+		state.refreshing = false
+		if not ok then
+			warn("Museum refresh failed", state.key, latest)
+			return
+		end
+		if state.player == player and state.profile == before and not state.running then
+			state.profile = latest
+			publish(state)
+		end
+	end)
+end
+
 function PlayerData.sync(player)
 	local state = states[player.UserId]
 	if state and state.player == player then publish(state) end
@@ -162,6 +198,7 @@ function PlayerData.complete(session, puzzleId, seconds)
 		if not state or state.player ~= player or player.Parent ~= Players then continue end
 		local partner = session.players[3 - index]
 		table.insert(state.pending, {
+			sessionId = session.id, roundId = session.roundId,
 			token = token, timestamp = timestamp, puzzleId = puzzleId, mode = session.mode,
 			seconds = seconds, partnerId = partner and partner.UserId,
 		})

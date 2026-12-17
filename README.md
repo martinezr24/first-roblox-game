@@ -66,6 +66,25 @@ The arena looks up the record by its server's private server ID. The record cont
 
 The shared mode registry derives player count from team count and team size. Solo and Classic Duo use the full Shared palette by default. `ColorAssignment` grants the full palette to every seat under Shared. Assigned keeps the existing two-player partition, which balances work by tile counts where the puzzle permits. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Solo and Classic Duo send each finished round to the progression service.
 
+## Visit the Mosaic Museum
+
+From the plaza, follow the gold path south to the framed axolotl beneath the mint roof. Tap **View my art** or use the proximity prompt. Use the arrows when multiple collections contain artwork. Select a card for its details and tap the collection name to go back. The × closes the museum. A party invitation takes priority and closes the view.
+
+The green tile counts unique pictures and the pink tile counts finished rounds. Each themed collection has its own progress bar. Uncollected pieces show a placeholder. A collected card opens a larger preview, first completion date in UTC, total finishes, and separate Solo and Classic Duo best times. A dash indicates a mode with no recorded finish. Empty collections stay hidden.
+
+### Test the museum in Studio
+
+| Scenario | Expected result |
+| --- | --- |
+| Fresh mock profile | Start lobby Play with the default settings and open the museum. Check the invitation to paint, 0/10 collected, zero rounds, 0% Starter progress, and an uncollected card. |
+| First picture | Finish Cozy Cat in Solo. After the reveal and successful save, verify **Added to your museum!** and 1/10 collected. Return to the plaza, open the museum, and inspect the picture, date, one round, and Solo best. |
+| Replay | Replay Cozy Cat. Expect **Mosaic complete!**, two rounds, one unique picture, the original date, and the faster Solo time. Complete another picture and verify 2/10 and 20%. Leaving an unfinished board earns nothing. |
+| Two partners | Start a fresh two-client server. Have A complete Cozy Cat solo. Pair A and B and finish Cozy Cat together. Only B receives the first-time announcement. A has two rounds and both times. B has one round and a Duo time. Both have one collected picture. Finish a new picture together and check both receive the announcement. |
+| Reload and refresh | Use the [persistent Studio test store](#test-progression-across-sessions). Rejoin with the same account and compare dates, counts, and times. In an authorized reserved-server test, finish in the arena and return immediately. An open museum should refresh after a delayed write. |
+| Mobile and navigation | Rotate between portrait and landscape, scroll to the last card, open it, return to the scrolled grid and close. Check the prompt, invitation handling, Solo selection, Duo voting and replay. |
+
+`MosaicMuseum.luau` builds only the current collection or selected picture while open. `ArtworkUI.luau` shares thumbnail rendering and progress calculations with the gallery and results panel. The museum reads the existing profile snapshot. It writes no separate collection inventory. The server checks proximity and lobby availability before opening the view.
+
 ## Persistent artwork and records
 
 Both places run `src/server/Infrastructure/PlayerData.luau`. A profile belongs to one user under the key `user_<UserId>`. Servers in the same experience use the same store. The in-memory Studio mock is the default. [Roblox data stores](https://create.roblox.com/docs/cloud-services/data-stores)
@@ -95,15 +114,15 @@ Illustrative data for a player who first finished Cozy Cat with a partner, then 
 }
 ```
 
-The first timestamp uses Unix seconds. A Solo first finish omits the partner ID. Each puzzle's count covers both modes. Sum the counts for lifetime finishes. A collection's percentage uses distinct completed puzzle IDs divided by its playable catalog size. Replays improve times and increment counts without advancing that percentage. The gallery displays the current mode's best when available and labels the other mode's time when it is the only one recorded. Filters affect the cards and leave the collection total intact.
+New records also store a server-only optional `discoveryToken` identifying the first accepted round. A retry after an ambiguous save preserves this token. Existing version 1 records without a token already count as collected. The first timestamp uses Unix seconds. A Solo first finish omits the partner ID. Each puzzle's count covers both modes. Sum the counts for lifetime finishes. A collection's percentage uses distinct completed puzzle IDs divided by its playable catalog size. Replays improve times and increment counts without advancing that percentage. The gallery displays the current mode's best when available and labels the other mode's time when it is the only one recorded. Filters affect the cards and leave the collection total intact.
 
-The server checks the last painted tile in `PaintingSession`, freezes elapsed seconds, and queues one result per active participant. Both Duo partners qualify regardless of contribution split. Only completed Solo and Classic Duo boards enter this path. The client receives its own completion IDs, best times, and save status. Client actions cannot submit a result, time, or purchase. Completion has no effect on the catalog's Free access policy. Future permanent grants and temporary host access belong to separate authorization checks.
+The server checks the last painted tile in `PaintingSession`, freezes elapsed seconds, and queues one result per active participant. Both Duo partners qualify regardless of contribution split. Only completed Solo and Classic Duo boards enter this path. The client receives its own completed IDs, first completion timestamps, counts, best times, save status, and the last confirmed round outcome. Client actions cannot submit a result, time, or purchase. Completion has no effect on the catalog's Free access policy. Future permanent grants and temporary host access belong to separate authorization checks.
 
 ### Saving and recovery
 
 - Each user has one background worker. A successful uncached read of a missing key creates an empty in-memory profile. A failed read, unsupported schema, or invalid record keeps the player in retry status. The server queues finishes while the player continues painting and waits for a valid load before writing.
 - `ProgressProfile.merge` applies queued results to the latest value inside `UpdateAsync`. It preserves other fields, the earliest timestamp and partner, and each mode's minimum duration. A match ID plus round number identifies a finish. Receipts expire after 24 hours, and older queued results are rejected to prevent double counting. Each partner saves independently. [Roblox UpdateAsync](https://create.roblox.com/docs/reference/engine/classes/GlobalDataStore#UpdateAsync)
-- Retry delays grow from one to 30 seconds during play. The results panel and gallery show pending saves. A reserved arena waits up to six seconds for outstanding saves before returning players. A delayed write may appear on the next reload if the lobby read happens first.
+- Retry delays grow from one to 30 seconds during play. The results panel and gallery show pending saves. A reserved arena waits up to six seconds for outstanding saves before returning players. For arrivals from the reserved arena, the lobby checks again after 8 and 32 seconds. Opening the museum in a reserved-launch lobby also requests a refresh, limited to one per five seconds. A stale read cannot replace a newer local save.
 - Departing players get up to 25 seconds of background retries. Shutdown waits up to 25 seconds for outstanding work across users. Output reports failed and unconfirmed writes. A server crash or a prolonged outage can lose queued results. Confirmed records are never replaced by a cached profile on exit.
 
 ### Test progression across sessions
@@ -177,7 +196,7 @@ The catalog validates each module before adding it, reports invalid definitions 
 
 ## Customize Mosaic Island
 
-In a Studio playtest, expand `Workspace > MosaicIsland` to inspect the generated groups. `Shoreline` contains the ocean, beaches and hills. `FountainPlaza` sits at the center. The pink path leads straight north from spawn to Classic Duo. Solo Studio sits west, Mosaic Battle east, and the Mosaic Museum landmark south. The fountain sits in the southwest garden.
+In a Studio playtest, expand `Workspace > MosaicIsland` to inspect the generated groups. `Shoreline` contains the ocean, beaches and hills. `FountainPlaza` sits at the center. The pink path leads straight north from spawn to Classic Duo. Solo Studio sits west, Mosaic Battle east, and the Mosaic Museum entrance south. The fountain sits in the southwest garden.
 Use Studio's Move tool and Properties panel during Play to preview changes. To keep a change after stopping, copy the position, size, or color into the Rojo source and play again.
 
 - Edit `MosaicIsland.luau` to move destinations in `DESTINATIONS`, change the `duoLandmark` layout, alter the shoreline, or adjust daylight.

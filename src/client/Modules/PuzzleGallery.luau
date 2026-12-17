@@ -10,60 +10,8 @@ local SAGE = Color3.fromRGB(61, 122, 87)
 local MINT = Color3.fromRGB(199, 224, 205)
 local TAB_COLORS = { MINT, Color3.fromRGB(239, 228, 237), Color3.fromRGB(247, 232, 209) }
 local PARTNER = Color3.fromRGB(162, 111, 156)
-local function make(class, props, parent)
-	local item = Instance.new(class)
-	for key, value in pairs(props) do item[key] = value end
-	item.Parent = parent
-	return item
-end
-local function corner(parent, radius)
-	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
-end
-local function text(parent, textValue, size, font)
-	return make("TextLabel", { Text = textValue, Font = font or Enum.Font.Gotham, TextSize = size, TextColor3 = INK, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
-end
-local function button(parent, textValue)
-	local result = make("TextButton", { Text = textValue, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = INK, BackgroundColor3 = Color3.fromRGB(235, 241, 231), BorderSizePixel = 0, AutoButtonColor = true }, parent)
-	corner(result, 9)
-	return result
-end
-
--- Draw same-color horizontal runs, merging identical runs vertically. This
--- avoids allocating one UI instance per source pixel on large puzzles.
-local function thumbnail(parent, puzzle)
-	parent.BackgroundColor3 = puzzle.background
-	local palette = {}
-	for _, color in ipairs(puzzle.colors) do palette[color.key] = color.color end
-	local active, rectangles = {}, {}
-	for row = 1, puzzle.height do
-		local line, current = puzzle.rows[row], {}
-		local col = 1
-		while col <= puzzle.width do
-			local key = string.sub(line, col, col)
-			local first = col
-			repeat col += 1 until col > puzzle.width or string.sub(line, col, col) ~= key
-			if key ~= "." then
-				local runId = key .. ":" .. first .. ":" .. (col - 1)
-				local block = active[runId]
-				if block then
-					block.bottom = row
-				else
-					block = { key = key, left = first, right = col - 1, top = row, bottom = row }
-					table.insert(rectangles, block)
-				end
-				current[runId] = block
-			end
-		end
-		active = current
-	end
-	for _, block in ipairs(rectangles) do
-		make("Frame", {
-			Position = UDim2.fromScale((block.left - 1) / puzzle.width, (block.top - 1) / puzzle.height),
-			Size = UDim2.fromScale((block.right - block.left + 1) / puzzle.width, (block.bottom - block.top + 1) / puzzle.height),
-			BackgroundColor3 = palette[block.key], BorderSizePixel = 0,
-		}, parent)
-	end
-end
+local Art = require(script.Parent:WaitForChild("ArtworkUI"))
+local make, corner, text, button = Art.make, Art.corner, Art.text, Art.button
 
 function Gallery.mount(parent, catalog, onAction)
 	local root = make("Frame", { Name = "PuzzleGallery", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.95, 0.96), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, parent)
@@ -243,7 +191,7 @@ function Gallery.mount(parent, catalog, onAction)
 		local preview = make("Frame", { Name = "Preview", Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 100), BackgroundColor3 = Color3.fromRGB(230, 232, 238), BorderSizePixel = 0, ClipsDescendants = true }, cardButton)
 		corner(preview, 8)
 		if puzzle then
-			thumbnail(preview, puzzle)
+			Art.thumbnail(preview, puzzle)
 		else
 			local mark = text(preview, "?", 56, Enum.Font.GothamBold)
 			mark.Size, mark.TextXAlignment, mark.TextColor3 = UDim2.fromScale(1, 1), Enum.TextXAlignment.Center, Color3.fromRGB(164, 134, 176)
@@ -302,13 +250,10 @@ function Gallery.mount(parent, catalog, onAction)
 		progress = data
 		for index, group in ipairs(groups) do
 			local tab = tabButtons[index]
-			local total, completed = #group.puzzles, 0
-			for _, entry in ipairs(group.puzzles) do
-				if data.completed[entry.id] then completed += 1 end
-			end
-			local fraction = completed / total
-			tab.fill.Size = UDim2.fromScale(fraction, 1)
-			local caption = string.format("%d/%d collected · %d%%", completed, total, math.floor(completed * 100 / total))
+			local completed, percent = Art.totals(group.puzzles, data.completed)
+			local total = #group.puzzles
+			tab.fill.Size = UDim2.fromScale(completed / total, 1)
+			local caption = string.format("%d/%d collected · %d%%", completed, total, percent)
 			if not data.loaded then
 				caption = if data.status == "retrying" then "Progress unavailable · Retrying…" else "Loading progress…"
 			elseif data.status ~= "ready" then

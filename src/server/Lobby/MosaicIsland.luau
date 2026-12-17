@@ -120,7 +120,7 @@ local function duoLandmark(parent, paths)
 end
 
 local function secondaryDestinations(parent, paths, artwork)
-	local soloPrompt, battlePrompt
+	local soloPrompt, battlePrompt, museumPrompt
 	local areas = {}
 	for _, config in ipairs(DESTINATIONS) do
 		local x, z, name, accent, style = table.unpack(config)
@@ -133,7 +133,7 @@ local function secondaryDestinations(parent, paths, artwork)
 		local frame = CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
 		Decor.destination(site, frame, style, accent, if style == "museum" then artwork[1] else artwork[2])
 		local isSolo, isBattle = style == "easel", style == "battle"
-		local detail = if isSolo then "Choose a puzzle and paint" elseif isBattle then "Race to paint as a team" else "Your art & collections · Coming soon"
+		local detail = if isSolo then "Choose a puzzle and paint" elseif isBattle then "Race to paint as a team" else "Your art & collections"
 		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name, detail, accent:Lerp(C.cream, 0.48), 40)
 		table.insert(areas, { name = name, position = position, detail = detail })
 		if isSolo then
@@ -151,10 +151,19 @@ local function secondaryDestinations(parent, paths, artwork)
 			battlePrompt.ObjectText, battlePrompt.ActionText = "Mosaic Battle", "Open matchmaking"
 			battlePrompt.MaxActivationDistance, battlePrompt.RequiresLineOfSight = 11, false
 			battlePrompt.Parent = marker
+		elseif style == "museum" then
+			local marker = G.part(site, "GalleryEntrance", Vector3.one, frame * CFrame.new(0, 3, -3), C.gold)
+			marker.Transparency = 1
+			museumPrompt = Instance.new("ProximityPrompt")
+			museumPrompt.Name = "MuseumPrompt"
+			museumPrompt.ObjectText, museumPrompt.ActionText = name, "View my art"
+			museumPrompt.MaxActivationDistance = 11
+			museumPrompt.RequiresLineOfSight = false
+			museumPrompt.Parent = marker
 		end
 		Decor.plant(site, Vector3.new(x + 7.8, 5.1, z + 2), accent)
 	end
-	return soloPrompt, battlePrompt, areas
+	return soloPrompt, battlePrompt, museumPrompt, areas
 end
 
 local function decorate(parent, artwork)
@@ -192,7 +201,7 @@ function Island.create()
 	local prompt = duoLandmark(G.group(model, "ClassicDuo"), paths)
 	local puzzles = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Puzzles")
 	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")) }
-	local soloPrompt, battlePrompt, areas = secondaryDestinations(G.group(model, "Destinations"), paths, artwork)
+	local soloPrompt, battlePrompt, museumPrompt, areas = secondaryDestinations(G.group(model, "Destinations"), paths, artwork)
 	decorate(G.group(model, "GardenDecor"), artwork)
 	applyLighting()
 
@@ -204,7 +213,7 @@ function Island.create()
 	spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = false, false, false
 	spawn.Parent = model
 	table.insert(areas, { name = "Classic Duo", position = prompt.Parent.Position, detail = "Invite a friend or find a partner" })
-	return { model = model, areas = areas, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, spawn = spawn.Position + Vector3.new(0, 3.75, 0) }
+	return { model = model, areas = areas, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, museumPrompt = museumPrompt, spawn = spawn.Position + Vector3.new(0, 3.75, 0) }
 end
 
 return Island

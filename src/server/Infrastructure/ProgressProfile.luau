@@ -42,6 +42,8 @@ function Profile.merge(value, batch, now)
 		profile.receipts[result.token] = result.timestamp
 		local old = profile.puzzles[result.puzzleId]
 		local record = if old then table.clone(old) else { count = 0, bestSeconds = {} }
+		-- Keep discovery tied to the first accepted write, even after an ambiguous retry.
+		if not old then record.discoveryToken = result.token end
 		if not old or result.timestamp < old.firstCompletedAt then
 			record.firstCompletedAt = result.timestamp
 			record.firstPartnerUserId = result.partnerId

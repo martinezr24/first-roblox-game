@@ -105,9 +105,16 @@ function Decor.destination(parent, frame, style, accent, artwork)
 		end
 	elseif style == "museum" then
 		for _, side in ipairs({-1, 1}) do
+			piece("GalleryWing", Vector3.new(3.6, 6, 0.6), side * 6.2, 3, 0.7, C.rose:Lerp(C.cream, 0.65))
+			piece("GalleryWindow", Vector3.new(2, 3.6, 0.25), side * 6.3, 3.2, 0.26, C.blue:Lerp(C.cream, 0.65))
+			piece("WindowMullion", Vector3.new(0.15, 3.6, 0.25), side * 6.3, 3.2, 0.1, C.cream)
+			piece("Sconce", Vector3.new(0.7, 1.1, 0.65), side * 4.3, 4.3, -1, accent)
 			piece("MuseumColumn", Vector3.new(1.4, 6, 1.7), side * 4.3, 3, 0, C.cream)
 		end
-		piece("MuseumCornice", Vector3.new(12, 0.7, 2.5), 0, 6.2, 0, accent)
+		piece("GalleryRunner", Vector3.new(5.6, 0.12, 5), 0, 0.08, -3.1, C.rose:Lerp(C.cream, 0.35))
+		piece("GalleryWall", Vector3.new(9, 6, 0.4), 0, 3, 0.8, C.cream)
+		piece("GalleryRoof", Vector3.new(17.6, 0.45, 3.4), 0, 6.8, 0, C.mint)
+		piece("MuseumCornice", Vector3.new(17, 0.7, 2.5), 0, 6.2, 0, accent)
 		piece("MuseumSill", Vector3.new(9, 0.5, 1.5), 0, 0.25, 0, C.cream)
 		art(parent, frame * CFrame.new(0, 0.5 + (#artwork.rows * pitch + 0.65) / 2, 0), artwork)
 	elseif style == "podium" then

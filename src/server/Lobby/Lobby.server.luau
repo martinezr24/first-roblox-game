@@ -42,6 +42,10 @@ local function placeCharacter(player, character)
 	end
 end
 local function onPlayer(player)
+	if reserved and player:GetJoinData().SourcePlaceId == settings.ArenaPlaceId then
+		task.delay(8, PlayerData.refresh, player)
+		task.delay(32, PlayerData.refresh, player)
+	end
 	player.CharacterAdded:Connect(function(character) placeCharacter(player, character) end)
 	if player.Character then task.spawn(placeCharacter, player, player.Character) end
 end
@@ -95,6 +99,15 @@ Island.prompt.Triggered:Connect(function(player)
 end)
 Island.battlePrompt.Triggered:Connect(function(player)
 	if canUsePrompt(player, Island.battlePrompt) then matchmaking:open(player, "MosaicBattle") end
+end)
+Island.museumPrompt.Triggered:Connect(function(player)
+	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or soloMenus[player] then return end
+	if not matchmaking:canOpenSolo(player) then
+		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Finish your invitation or queue before visiting the museum."))
+		return
+	end
+	if reserved then PlayerData.refresh(player) end
+	event:FireClient(player, "museum")
 end)
 Island.soloPrompt.Triggered:Connect(function(player)
 	if not canUsePrompt(player, Island.soloPrompt) or launcher:get(player) then return end

@@ -39,6 +39,13 @@ local function admireCanvas(puzzle)
 	cameraTween:Play()
 end
 local hud, pendingState, progress
+local museum, museumCatalog
+local function closeMuseum()
+	if museum then
+		museum:close()
+		museum = nil
+	end
+end
 local function bindBoard(data, definition)
 	local key = tostring(data.sessionId) .. ":" .. tostring(data.roundId)
 	if not definition or effects.boundRound == key or loadingRound == key then return end
@@ -58,6 +65,7 @@ local function bindBoard(data, definition)
 	end)
 end
 player.CharacterAdded:Connect(function()
+	closeMuseum()
 	restoreCamera()
 	if currentState and currentState.phase == "complete" and seat ~= 0 then task.defer(admireCanvas, currentPuzzle) end
 end)
@@ -98,7 +106,14 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 	if kind == "progress" then
 		progress = data
 		if hud then hud:setProgress(data) end
+		if museum then museum:setProgress(data) end
+	elseif kind == "museum" and hud and currentState and currentState.phase == "lobby" and not museum then
+		local Museum = require(script.Parent.Modules:WaitForChild("MosaicMuseum"))
+		if currentState.phase == "lobby" and not museum then
+			museum = Museum.open(player.PlayerGui, museumCatalog, progress, closeMuseum)
+		end
 	elseif kind == "queue" or kind == "queueOpen" then
+		if kind == "queueOpen" then closeMuseum() end
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
 		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" else "Partner found! Choose a puzzle together.")
@@ -107,6 +122,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			local folder = shared:WaitForChild("Puzzles")
 			for _, entry in ipairs(data) do folder:WaitForChild(entry.id) end
 			Catalog.refresh()
+			museumCatalog = data
 			hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), data, function(action, value)
 				event:FireServer(action, value, currentState and currentState.sessionId)
 			end, function(soundEnabled, reduced)
@@ -117,6 +133,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			if pendingState then applyState(pendingState) pendingState = nil end
 		end)
 	elseif kind == "state" then
+		if data.phase ~= "lobby" then closeMuseum() end
 		matchmaking:setLobby(data.phase == "lobby")
 		if hud then applyState(data) else pendingState = data end
 	elseif kind == "paint" and currentState and data == currentState.sessionId and type(row) == "number" and type(column) == "number" and type(lastColumn) == "number" then

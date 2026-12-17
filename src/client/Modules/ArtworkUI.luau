@@ -1,0 +1,73 @@
+local INK = Color3.fromRGB(31, 34, 36)
+local function make(class, props, parent)
+	local item = Instance.new(class)
+	for key, value in pairs(props) do item[key] = value end
+	item.Parent = parent
+	return item
+end
+local function corner(parent, radius)
+	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+local function text(parent, textValue, size, font)
+	return make("TextLabel", { Text = textValue, Font = font or Enum.Font.Gotham, TextSize = size, TextColor3 = INK, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
+end
+local function button(parent, textValue)
+	local result = make("TextButton", { Text = textValue, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = INK, BackgroundColor3 = Color3.fromRGB(235, 241, 231), BorderSizePixel = 0, AutoButtonColor = true }, parent)
+	corner(result, 9)
+	return result
+end
+
+-- Draw same-color horizontal runs, merging identical runs vertically. This
+-- avoids allocating one UI instance per source pixel on large puzzles.
+local function thumbnail(parent, puzzle)
+	parent.BackgroundColor3 = puzzle.background
+	local palette = {}
+	for _, color in ipairs(puzzle.colors) do palette[color.key] = color.color end
+	local active, rectangles = {}, {}
+	for row = 1, puzzle.height do
+		local line, current = puzzle.rows[row], {}
+		local col = 1
+		while col <= puzzle.width do
+			local key = string.sub(line, col, col)
+			local first = col
+			repeat col += 1 until col > puzzle.width or string.sub(line, col, col) ~= key
+			if key ~= "." then
+				local runId = key .. ":" .. first .. ":" .. (col - 1)
+				local block = active[runId]
+				if block then
+					block.bottom = row
+				else
+					block = { key = key, left = first, right = col - 1, top = row, bottom = row }
+					table.insert(rectangles, block)
+				end
+				current[runId] = block
+			end
+		end
+		active = current
+	end
+	for _, block in ipairs(rectangles) do
+		make("Frame", {
+			Position = UDim2.fromScale((block.left - 1) / puzzle.width, (block.top - 1) / puzzle.height),
+			Size = UDim2.fromScale((block.right - block.left + 1) / puzzle.width, (block.bottom - block.top + 1) / puzzle.height),
+			BackgroundColor3 = palette[block.key], BorderSizePixel = 0,
+		}, parent)
+	end
+end
+
+local function totals(entries, completed)
+	local unique, rounds = 0, 0
+	for _, entry in ipairs(entries) do
+		local record = completed[entry.id]
+		if record then
+			unique += 1
+			rounds += record.count
+		end
+	end
+	local percent = if #entries == 0 then 0 else math.floor(unique * 100 / #entries)
+	return unique, percent, rounds
+end
+
+return {
+	make = make, corner = corner, text = text, button = button,
+	thumbnail = thumbnail, totals = totals,
+}
