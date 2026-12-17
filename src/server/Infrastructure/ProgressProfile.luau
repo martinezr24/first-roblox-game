@@ -1,0 +1,58 @@
+-- Pure profile operations. UpdateAsync may call merge repeatedly with newer data.
+local Profile = {}
+Profile.receiptLifetime = 24 * 60 * 60
+
+local function validNumber(value)
+	return type(value) == "number" and value >= 0 and value < math.huge
+end
+
+function Profile.read(value)
+	if value == nil then
+		return { version = 1, puzzles = {}, receipts = {} }
+	end
+	assert(type(value) == "table" and value.version == 1, "Unsupported progression version")
+	assert(type(value.puzzles) == "table" and type(value.receipts) == "table", "Invalid progression data")
+	for id, record in pairs(value.puzzles) do
+		assert(type(id) == "string" and type(record) == "table" and validNumber(record.firstCompletedAt)
+			and validNumber(record.count) and record.count >= 1 and record.count % 1 == 0
+			and type(record.bestSeconds) == "table", "Invalid puzzle record")
+		for _, duration in pairs(record.bestSeconds) do
+			assert(validNumber(duration), "Invalid completion time")
+		end
+	end
+	for _, timestamp in pairs(value.receipts) do
+		assert(validNumber(timestamp), "Invalid completion receipt")
+	end
+	return value
+end
+
+function Profile.merge(value, batch, now)
+	local previous = Profile.read(value)
+	local profile = table.clone(previous)
+	profile.puzzles = table.clone(previous.puzzles)
+	profile.receipts = {}
+	local cutoff = now - Profile.receiptLifetime
+	for token, timestamp in pairs(previous.receipts) do
+		if timestamp >= cutoff then profile.receipts[token] = timestamp end
+	end
+	for _, result in ipairs(batch) do
+		-- Never replay a write after its deduplication window has elapsed.
+		assert(result.timestamp >= cutoff, "Completion receipt expired")
+		if profile.receipts[result.token] then continue end
+		profile.receipts[result.token] = result.timestamp
+		local old = profile.puzzles[result.puzzleId]
+		local record = if old then table.clone(old) else { count = 0, bestSeconds = {} }
+		if not old or result.timestamp < old.firstCompletedAt then
+			record.firstCompletedAt = result.timestamp
+			record.firstPartnerUserId = result.partnerId
+		end
+		record.count += 1
+		record.bestSeconds = table.clone(record.bestSeconds)
+		local best = record.bestSeconds[result.mode]
+		record.bestSeconds[result.mode] = math.min(best or math.huge, result.seconds)
+		profile.puzzles[result.puzzleId] = record
+	end
+	return profile
+end
+
+return Profile

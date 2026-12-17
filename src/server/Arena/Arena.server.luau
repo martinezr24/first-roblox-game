@@ -10,6 +10,7 @@ local LocalLauncher = require(server.Gameplay.LocalLauncher)
 local BattleSession = require(server.Gameplay.BattleSession)
 local random = Random.new()
 local settings = require(server.Infrastructure.PlaceConfig)
+local PlayerData = require(server.Infrastructure.PlayerData)
 local preview = RunService:IsStudio()
 local previewMode = settings.StudioArenaMode
 local legalDestination = settings.ArenaPlaceId == game.PlaceId and settings.LobbyPlaceId > 0
@@ -31,6 +32,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "MosaicRemotes"
 local event = Instance.new("RemoteEvent")
 event.Name, event.Parent = "Session", remotes
+PlayerData.start(event)
 local host = LocalLauncher.new(event, settings.InitialPuzzleId, 1, function() return Vector3.zero end)
 local config, active
 local booting, starting, closed = true, false, false
@@ -51,6 +53,15 @@ local function returnGroup(members, message)
 		sendStatus(player, message, if preview then "Start another preview" else nil)
 	end
 	if preview then return end
+	-- Give a just-finished round time to reach the store before the lobby reads it.
+	local deadline = os.clock() + 6
+	for _, player in ipairs(members) do
+		while PlayerData.pending(player) and os.clock() < deadline do task.wait(0.1) end
+	end
+	for index = #members, 1, -1 do
+		if members[index].Parent ~= Players then table.remove(members, index) end
+	end
+	if #members == 0 then return end
 	local function failed(player, reason)
 		warn("Arena return failed", player.UserId, reason)
 		sendStatus(player, "The lobby could not open. Try returning again.", "Return to plaza")
@@ -190,6 +201,7 @@ end)
 event.OnServerEvent:Connect(function(player, action, value, sessionId)
 	local session = host:get(player)
 	if action == "sync" then
+		PlayerData.sync(player)
 		event:FireClient(player, "catalog", Catalog.list())
 		event:FireClient(player, "state", if session then session:snapshot(player) else notices[player] or {
 			phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "", message = "Opening the arena…",

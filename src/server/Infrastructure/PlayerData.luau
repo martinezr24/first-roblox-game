@@ -1,0 +1,173 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local settings = require(script.Parent.PlaceConfig)
+local Profile = require(script.Parent.ProgressProfile)
+local PlayerData = {}
+
+local studio = RunService:IsStudio()
+local mock = studio and not settings.StudioUseTestDataStore
+local memory = {}
+local store
+local states = {}
+local remote
+local closing = false
+
+local function dataStore()
+	if not store then
+		local name = if studio then "DuoMosaic_StudioTest" else "DuoMosaic_Progress"
+		store = game:GetService("DataStoreService"):GetDataStore(name)
+	end
+	return store
+end
+
+local function load(key)
+	if mock then return Profile.read(memory[key]) end
+	local options = Instance.new("DataStoreGetOptions")
+	options.UseCache = false
+	return Profile.read(dataStore():GetAsync(key, options))
+end
+
+local function save(key, batch)
+	if mock then
+		memory[key] = Profile.merge(memory[key], batch, os.time())
+		return memory[key]
+	end
+	local updated = dataStore():UpdateAsync(key, function(latest)
+		return Profile.merge(latest, batch, os.time())
+	end)
+	assert(updated, "Progress update canceled")
+	return updated
+end
+
+local function publish(state)
+	local player = state.player
+	if not player or player.Parent ~= Players then return end
+	local status = if state.failed then "retrying" elseif not state.profile then "loading"
+		elseif #state.pending > 0 then "saving" else "ready"
+	local completed = {}
+	if state.profile then
+		for id, record in pairs(state.profile.puzzles) do
+			completed[id] = { bestSeconds = record.bestSeconds }
+		end
+	end
+	remote:FireClient(player, "progress", { status = status, loaded = state.profile ~= nil, completed = completed })
+end
+
+-- One worker per user. Snapshot pending results before yielding and acknowledge
+-- only that prefix, since another round can finish during a datastore request.
+local function run(state)
+	local delay = 1
+	while not state.profile or #state.pending > 0 do
+		if not state.player and #state.pending == 0 then break end
+		if state.deadline and os.clock() >= state.deadline then break end
+		while state.pending[1] and state.pending[1].timestamp < os.time() - Profile.receiptLifetime do
+			local expired = table.remove(state.pending, 1)
+			warn("Expired pending completion", state.key, expired.token)
+		end
+		if state.profile and #state.pending == 0 then break end
+		local batch = if state.profile then table.clone(state.pending) else {}
+		local ok, result
+		if state.profile then
+			ok, result = pcall(save, state.key, batch)
+		else
+			ok, result = pcall(load, state.key)
+		end
+		state.failed = not ok
+		if ok then
+			state.profile = result
+			for _ = 1, #batch do table.remove(state.pending, 1) end
+			delay = 1
+			publish(state)
+		else
+			warn("Progress request failed", state.key, result)
+			publish(state)
+			local retryAt = os.clock() + delay
+			repeat
+				task.wait(1)
+			until os.clock() >= retryAt or state.deadline
+			delay = math.min(delay * 2, 30)
+		end
+	end
+	state.running = false
+	if not state.player then
+		if #state.pending > 0 then warn("Unsaved puzzle completions", state.key, #state.pending) end
+		states[state.userId] = nil
+	end
+end
+
+local function schedule(state)
+	if state.running then return end
+	state.running = true
+	task.defer(run, state)
+end
+
+local function join(player)
+	local userId = player.UserId
+	local state = states[userId]
+	if not state then
+		state = { userId = userId, key = "user_" .. userId, pending = {} }
+		states[userId] = state
+	end
+	state.player = player
+	state.deadline = nil
+	schedule(state)
+end
+
+function PlayerData.start(event)
+	remote = event
+	Players.PlayerAdded:Connect(join)
+	Players.PlayerRemoving:Connect(function(player)
+		local state = states[player.UserId]
+		if not state or state.player ~= player then return end
+		state.player = nil
+		state.deadline = os.clock() + 25
+		if not state.running then states[player.UserId] = nil end
+	end)
+	for _, player in ipairs(Players:GetPlayers()) do join(player) end
+	game:BindToClose(function()
+		closing = true
+		local deadline = os.clock() + 25
+		for _, state in pairs(states) do state.deadline = deadline end
+		while os.clock() < deadline do
+			local pending = false
+			for _, state in pairs(states) do
+				if #state.pending > 0 then pending = true break end
+			end
+			if not pending then return end
+			task.wait(0.1)
+		end
+		for _, state in pairs(states) do
+			if #state.pending > 0 then warn("Shutdown with pending progress", state.key, #state.pending) end
+		end
+	end)
+end
+
+function PlayerData.sync(player)
+	local state = states[player.UserId]
+	if state and state.player == player then publish(state) end
+end
+
+function PlayerData.pending(player)
+	local state = states[player.UserId]
+	return state ~= nil and #state.pending > 0
+end
+
+function PlayerData.complete(session, puzzleId, seconds)
+	if closing or session.phase ~= "complete" then return end
+	if session.mode ~= "Solo" and session.mode ~= "ClassicDuo" then return end
+	local timestamp = os.time()
+	local token = session.id .. ":" .. session.roundId
+	for index, player in ipairs(session.players) do
+		local state = states[player.UserId]
+		if not state or state.player ~= player or player.Parent ~= Players then continue end
+		local partner = session.players[3 - index]
+		table.insert(state.pending, {
+			token = token, timestamp = timestamp, puzzleId = puzzleId, mode = session.mode,
+			seconds = seconds, partnerId = partner and partner.UserId,
+		})
+		schedule(state)
+		publish(state)
+	end
+end
+
+return PlayerData

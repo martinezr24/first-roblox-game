@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local Modes = require(shared:WaitForChild("ModeConfig"))
+local PlayerData = require(script.Parent.Parent.Infrastructure.PlayerData)
 local PaintBoard = require(script.Parent.PaintBoard)
 local settings = require(script.Parent.Parent.Infrastructure.PlaceConfig)
 local MosaicWorld = require(script.Parent:WaitForChild("MosaicWorld"))
@@ -153,6 +154,7 @@ function PaintingSession.new(config, origin, members, event)
 					if board.state:isComplete() then
 						completionTime = math.max(0, workspace:GetServerTimeNow() - startedAt)
 						self.phase = "complete"
+						PlayerData.complete(self, puzzleId, completionTime)
 					end
 					for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column) end
 					self:broadcast()

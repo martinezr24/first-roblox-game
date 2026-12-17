@@ -9,6 +9,7 @@ local LocalLauncher = require(server.Gameplay.LocalLauncher)
 local LocalQueue = require(script.Parent.LocalQueue)
 local Matchmaking = require(script.Parent.Matchmaking)
 local settings = require(server.Infrastructure.PlaceConfig)
+local PlayerData = require(server.Infrastructure.PlayerData)
 assert(Catalog.get(settings.InitialPuzzleId), "Invalid initial puzzle")
 local reserved = not RunService:IsStudio() and settings.Launcher == "Reserved"
 if reserved then
@@ -20,6 +21,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "MosaicRemotes"
 local event = Instance.new("RemoteEvent")
 event.Name, event.Parent = "Session", remotes
+PlayerData.start(event)
 local elapsed = 0
 local localHost = LocalLauncher.new(event, settings.InitialPuzzleId, 4, function(slot)
 	return Vector3.new(500 + (slot - 1) * 240, 0, 0)
@@ -125,6 +127,7 @@ for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
 event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	local session = localHost:get(player)
 	if action == "sync" then
+		PlayerData.sync(player)
 		event:FireClient(player, "catalog", catalog)
 		local menu = soloMenus[player]
 		event:FireClient(player, "state", if session then session:snapshot(player) elseif menu then soloState(menu) else lobbyState())

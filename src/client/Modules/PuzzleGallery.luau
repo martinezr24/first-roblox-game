@@ -86,6 +86,7 @@ function Gallery.mount(parent, catalog, onAction)
 		CanvasSize = UDim2.new(),
 	}, root)
 	local tabButtons = {}
+	local progress = { status = "loading", loaded = false, completed = {} }
 	for index, group in ipairs(groups) do
 		local collection = group.collection
 		local tab = button(tabs, "")
@@ -102,7 +103,14 @@ function Gallery.mount(parent, catalog, onAction)
 		local outline = make("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = SAGE, Thickness = 2,
 		}, tab)
-		tabButtons[index] = { button = tab, name = name, detail = detail, outline = outline }
+		local track = make("Frame", {
+			Position = UDim2.new(0, 10, 1, -5), Size = UDim2.new(1, -20, 0, 4),
+			BackgroundColor3 = PAPER, BorderSizePixel = 0,
+		}, tab)
+		local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = SAGE, BorderSizePixel = 0 }, track)
+		corner(track, 2)
+		corner(fill, 2)
+		tabButtons[index] = { button = tab, name = name, detail = detail, outline = outline, fill = fill }
 	end
 	local filters = make("Frame", { BackgroundTransparency = 1 }, root)
 	make("UIGridLayout", { CellSize = UDim2.new(0.25, -4, 1, 0), CellPadding = UDim2.fromOffset(4, 0), SortOrder = Enum.SortOrder.LayoutOrder }, filters)
@@ -160,8 +168,8 @@ function Gallery.mount(parent, catalog, onAction)
 			local inline = compact and tabWidth >= 300
 			tab.name.Position = UDim2.fromOffset(8, if inline then 0 else 2)
 			tab.name.Size = if inline then UDim2.new(0.6, -12, 1, 0) else UDim2.new(1, -16, 0.5, -2)
-			tab.detail.Position = if inline then UDim2.fromScale(0.6, 0) else UDim2.fromScale(0, 0.5)
-			tab.detail.Size = if inline then UDim2.new(0.4, -8, 1, 0) else UDim2.new(1, 0, 0.5, -3)
+			tab.detail.Position = if inline then UDim2.fromScale(0.6, 0) else UDim2.new(0, 4, 0.5, 0)
+			tab.detail.Size = if inline then UDim2.new(0.4, -8, 1, -4) else UDim2.new(1, -8, 0.5, -6)
 		end
 		local filterTop = if inlineFilters then top + 5 else top + tabHeight + (if compact then 8 else 14)
 		filterLabel.Visible = not narrow and not inlineFilters
@@ -181,8 +189,8 @@ function Gallery.mount(parent, catalog, onAction)
 
 		local columns = if content >= 486 then 3 elseif content >= 240 then 2 else 1
 		local cardWidth = math.floor((content - (columns - 1) * 8) / columns)
-		local previewHeight = math.min(cardWidth - 20, math.max(100, height - listTop - footer - 102))
-		layout.CellSize = UDim2.fromOffset(cardWidth, previewHeight + 94)
+		local previewHeight = math.min(cardWidth - 20, math.max(100, height - listTop - footer - 144))
+		layout.CellSize = UDim2.fromOffset(cardWidth, previewHeight + 136)
 		for _, card in pairs(cards) do
 			card.preview.Position = UDim2.fromOffset(math.floor((cardWidth - previewHeight) / 2), 10)
 			card.preview.Size = UDim2.fromOffset(previewHeight, previewHeight)
@@ -191,7 +199,10 @@ function Gallery.mount(parent, catalog, onAction)
 			card.badge.TextSize = if cardWidth >= 180 then 14 else 12
 			card.name.Position = UDim2.fromOffset(10, previewHeight + 18)
 			card.meta.Position = UDim2.fromOffset(10, previewHeight + 42)
-			card.badge.Position = UDim2.fromOffset(10, previewHeight + 65)
+			card.collected.Position = UDim2.fromOffset(10, previewHeight + 64)
+			card.best.Position = UDim2.fromOffset(10, previewHeight + 85)
+			card.collected.TextSize, card.best.TextSize = card.meta.TextSize, card.meta.TextSize
+			card.badge.Position = UDim2.fromOffset(10, previewHeight + 106)
 		end
 	end
 	local function updateCanvas()
@@ -210,7 +221,7 @@ function Gallery.mount(parent, catalog, onAction)
 		local total = #groups[page].puzzles
 		local count = if activeFilter == "All" then tostring(total) else string.format("%d of %d", visible, total)
 		local caption = count .. (if total == 1 then " puzzle" else " puzzles")
-		tabButtons[page].detail.Text = groups[page].collection.access .. " · " .. caption
+		filterLabel.Text = if activeFilter == "All" then "Difficulty" else caption
 	end
 	local function setFilter(filter)
 		activeFilter = filter
@@ -241,9 +252,13 @@ function Gallery.mount(parent, catalog, onAction)
 		name.Size = UDim2.new(1, -16, 0, 20)
 		local meta = text(cardButton, if puzzle then string.format("%s  •  %d × %d", entry.difficulty, entry.width, entry.height) else "A surprise from all puzzles", 11)
 		meta.Size, meta.TextColor3 = UDim2.new(1, -16, 0, 18), MUTED
+		local collected = text(cardButton, "", 13, Enum.Font.GothamMedium)
+		local best = text(cardButton, "", 13)
+		collected.Size, best.Size = UDim2.new(1, -16, 0, 20), UDim2.new(1, -16, 0, 20)
+		best.TextColor3 = MUTED
 		local badge = text(cardButton, "", 11, Enum.Font.GothamBold)
 		badge.Size = UDim2.new(1, -16, 0, 20)
-		cards[entry.id] = { button = cardButton, outline = outline, preview = preview, name = name, meta = meta, badge = badge, difficulty = entry.difficulty }
+		cards[entry.id] = { button = cardButton, outline = outline, preview = preview, name = name, meta = meta, collected = collected, best = best, badge = badge, difficulty = entry.difficulty }
 		cardButton.Activated:Connect(function()
 			if not current or current.seat == 0 or current.busy then return end
 			if current.mode == "Solo" then
@@ -265,8 +280,6 @@ function Gallery.mount(parent, catalog, onAction)
 			page = index
 			for i, tab in ipairs(tabButtons) do
 				tab.outline.Enabled = #groups > 1 and i == page
-				local total = #groups[i].puzzles
-				tab.detail.Text = groups[i].collection.access .. " · " .. total .. (if total == 1 then " puzzle" else " puzzles")
 			end
 			for order, entry in ipairs(group.puzzles) do
 				addCard(entry, order, Catalog.get(entry.id))
@@ -285,6 +298,27 @@ function Gallery.mount(parent, catalog, onAction)
 	end
 
 	local api = { root = root }
+	function api:setProgress(data)
+		progress = data
+		for index, group in ipairs(groups) do
+			local tab = tabButtons[index]
+			local total, completed = #group.puzzles, 0
+			for _, entry in ipairs(group.puzzles) do
+				if data.completed[entry.id] then completed += 1 end
+			end
+			local fraction = completed / total
+			tab.fill.Size = UDim2.fromScale(fraction, 1)
+			local caption = string.format("%d/%d collected · %d%%", completed, total, math.floor(completed * 100 / total))
+			if not data.loaded then
+				caption = if data.status == "retrying" then "Progress unavailable · Retrying…" else "Loading progress…"
+			elseif data.status ~= "ready" then
+				caption = if data.status == "retrying" then "Save pending · Retrying…" else "Saving artwork…"
+			end
+			tab.detail.Text = group.collection.access .. " · " .. caption
+		end
+		if current then render() end
+	end
+
 	function api:update(data)
 		local opening = not current or current.mode ~= data.mode or current.sessionId ~= data.sessionId
 			or current.phase ~= data.phase
@@ -330,6 +364,19 @@ function Gallery.mount(parent, catalog, onAction)
 		ready.TextTransparency = if data.seat == 0 or data.busy then 0.5 else 0
 		ready.BackgroundColor3 = if matched or solo then MINT else Color3.fromRGB(227, 236, 226)
 		for id, card in pairs(cards) do
+			if id ~= MYSTERY then
+				local record = progress.completed[id]
+				card.collected.Text = if record then "✓ Collected" elseif progress.status == "ready" then "Not collected" else ""
+				card.collected.TextColor3 = if record then SAGE else MUTED
+				card.best.Text = ""
+				if record and (record.bestSeconds.Solo or record.bestSeconds.ClassicDuo) then
+					local times = record.bestSeconds
+					local mode = if times[data.mode] then data.mode elseif times.Solo then "Solo" else "ClassicDuo"
+					local seconds = math.floor(times[mode])
+					local label = if mode == "Solo" then "Solo" else "Duo"
+					card.best.Text = string.format("%s best  %d:%02d", label, math.floor(seconds / 60), seconds % 60)
+				end
+			end
 			local mine, theirs = data.seat ~= 0 and id == choice, not solo and data.seat ~= 0 and data.active and id == data.partnerVote
 			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(224, 224, 216)
 			card.outline.Thickness = if mine or theirs then 3 else 1
@@ -348,6 +395,7 @@ function Gallery.mount(parent, catalog, onAction)
 	leave.Activated:Connect(function()
 		if current and not current.busy then onAction("leave") end
 	end)
+	api:setProgress(progress)
 	return api
 end
 return Gallery

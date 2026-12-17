@@ -62,13 +62,68 @@ The setting applies to Classic Duo in both Studio projects. Live servers use the
 
 The lobby owns invitations and the in-memory queue. Both launchers implement `get(player)` and `start(mode, members, puzzleId?)`. A successful start claims each player before asynchronous work. The local launcher starts a painting session immediately. The reserved launcher writes an ephemeral admission record and uses that record's server-generated match ID as the reserved server ID. Synchronous and asynchronous teleport failures are handled, and locks guard against duplicate launch attempts. Queue tickets stay local. [Roblox reserved server routing](https://create.roblox.com/docs/projects/teleport-private-servers)
 
-The arena looks up the record by its server's private server ID. The record contains a version, match ID, mode, initial puzzle, ordered user IDs, source and destination place IDs, and admission deadline. The arena checks Roblox's server-reported origin and verifies all participants before it atomically claims the record for its own job. The session never reads match configuration from client data or teleport payloads. The server sends a correlation nonce solely to identify outbound teleport failure callbacks. The admission record expires after two minutes and gameplay progress stays in the session. [Roblox MemoryStore hash maps](https://create.roblox.com/docs/cloud-services/memory-stores/hash-map)
+The arena looks up the record by its server's private server ID. The record contains a version, match ID, mode, initial puzzle, ordered user IDs, source and destination place IDs, and admission deadline. The arena checks Roblox's server-reported origin and verifies all participants before it atomically claims the record for its own job. The session never reads match configuration from client data or teleport payloads. The server sends a correlation nonce solely to identify outbound teleport failure callbacks. The admission record expires after two minutes and unfinished boards stay in the session. Completed artwork uses the separate player store. [Roblox MemoryStore hash maps](https://create.roblox.com/docs/cloud-services/memory-stores/hash-map)
 
-The shared mode registry derives player count from team count and team size. Solo and Classic Duo use the full Shared palette by default. `ColorAssignment` grants the full palette to every seat under Shared. Assigned keeps the existing two-player partition, which balances work by tile counts where the puzzle permits. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Progress is kept only for the session.
+The shared mode registry derives player count from team count and team size. Solo and Classic Duo use the full Shared palette by default. `ColorAssignment` grants the full palette to every seat under Shared. Assigned keeps the existing two-player partition, which balances work by tile counts where the puzzle permits. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Solo and Classic Duo send each finished round to the progression service.
+
+## Persistent artwork and records
+
+Both places run `src/server/Infrastructure/PlayerData.luau`. A profile belongs to one user under the key `user_<UserId>`. Servers in the same experience use the same store. The in-memory Studio mock is the default. [Roblox data stores](https://create.roblox.com/docs/cloud-services/data-stores)
+
+| Environment | Storage | Lifetime |
+| --- | --- | --- |
+| Studio with `StudioUseTestDataStore = false` | Isolated table inside that server | Survives another round, a return to the plaza, or a rejoin to the same running server. Stopping the server resets it. |
+| Studio with `StudioUseTestDataStore = true` | `DuoMosaic_StudioTest` | Persists across Studio sessions with API access, the same experience and the same user ID. |
+| Roblox servers | `DuoMosaic_Progress` | Persists across joins and places in the experience. The Studio setting has no effect here. |
+
+### Profile version 1
+
+Illustrative data for a player who first finished Cozy Cat with a partner, then finished it solo
+
+```luau
+{
+    version = 1,
+    puzzles = {
+        CozyCat = {
+            firstCompletedAt = 1797500000,
+            firstPartnerUserId = 12345,
+            count = 2,
+            bestSeconds = { Solo = 103.2, ClassicDuo = 79.6 },
+        },
+    },
+    receipts = { ["matchA:1"] = 1797500000, ["matchB:1"] = 1797500200 },
+}
+```
+
+The first timestamp uses Unix seconds. A Solo first finish omits the partner ID. Each puzzle's count covers both modes. Sum the counts for lifetime finishes. A collection's percentage uses distinct completed puzzle IDs divided by its playable catalog size. Replays improve times and increment counts without advancing that percentage. The gallery displays the current mode's best when available and labels the other mode's time when it is the only one recorded. Filters affect the cards and leave the collection total intact.
+
+The server checks the last painted tile in `PaintingSession`, freezes elapsed seconds, and queues one result per active participant. Both Duo partners qualify regardless of contribution split. Only completed Solo and Classic Duo boards enter this path. The client receives its own completion IDs, best times, and save status. Client actions cannot submit a result, time, or purchase. Completion has no effect on the catalog's Free access policy. Future permanent grants and temporary host access belong to separate authorization checks.
+
+### Saving and recovery
+
+- Each user has one background worker. A successful uncached read of a missing key creates an empty in-memory profile. A failed read, unsupported schema, or invalid record keeps the player in retry status. The server queues finishes while the player continues painting and waits for a valid load before writing.
+- `ProgressProfile.merge` applies queued results to the latest value inside `UpdateAsync`. It preserves other fields, the earliest timestamp and partner, and each mode's minimum duration. A match ID plus round number identifies a finish. Receipts expire after 24 hours, and older queued results are rejected to prevent double counting. Each partner saves independently. [Roblox UpdateAsync](https://create.roblox.com/docs/reference/engine/classes/GlobalDataStore#UpdateAsync)
+- Retry delays grow from one to 30 seconds during play. The results panel and gallery show pending saves. A reserved arena waits up to six seconds for outstanding saves before returning players. A delayed write may appear on the next reload if the lobby read happens first.
+- Departing players get up to 25 seconds of background retries. Shutdown waits up to 25 seconds for outstanding work across users. Output reports failed and unconfirmed writes. A server crash or a prolonged outage can lose queued results. Confirmed records are never replaced by a cached profile on exit.
+
+### Test progression across sessions
+
+1. **Local mock.** Leave `StudioUseTestDataStore` false in `src/server/Infrastructure/PlaceConfig.luau`. Open lobby Play. Finish Cozy Cat in Solo. Reopen the gallery and check the collected badge, Solo best, and Starter at 1/10 (10%). Filter by Hard and back. Replay slower and then faster. The count of distinct pictures stays at one and the best only improves.
+2. **Two clients.** Start Server & Clients. Finish a Solo picture on one client, return to the island, then complete that picture together in Classic Duo. Both clients see the Duo best. The first player retains their Solo best. Choose another puzzle before finishing and verify no credit. Reopen the gallery after returning to the lobby. Stop and restart the mock server to verify isolation.
+3. **Persistent test.** Use an existing private test experience with Studio API access enabled. Set `StudioUseTestDataStore` true in the local test configuration, restart Studio Play, and finish a puzzle. Wait for the collected badge, stop Play, and start again with the same user ID. Verify the record loads. Repeat in the arena preview and lobby belonging to that same experience. Studio multiplayer test IDs can differ from solo Play IDs. Restore the default false setting afterward. [Studio API access](https://create.roblox.com/docs/cloud-services/data-stores#enable-studio-access)
+4. **Inspect the test profile.** In Studio's server Command Bar during a persistent test, use the read-only snippet below. Compare `count`, `firstCompletedAt`, and `bestSeconds` before and after a replay. A repeated result screen should never increment the count. Allow a few seconds for read caching.
+5. **Failure recovery.** With the test store selected and API access disabled in the private test experience, confirm the retry indicator and that painting still works. Restore access and restart. Previously saved records should still be present. A pending result needs a successful save before shutdown to survive.
+
+```luau
+local store = game:GetService("DataStoreService"):GetDataStore("DuoMosaic_StudioTest")
+for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+    print(player.UserId, store:GetAsync("user_" .. player.UserId))
+end
+```
 
 ## Browse and test collections in Studio
 
-Both places share `src/shared/CollectionRegistry.luau`, `PuzzleCatalog.luau`, and the puzzle modules. The server sends playable entries to the same gallery in Solo and Classic Duo. The gallery groups that list by collection and creates cards only for the open group. The Puzzle Collections header shows a pastel tab for each playable collection with its access and puzzle count. Swipe the tab row to see additional collections. Browsing changes only the local view. The selected picture stays in the footer until you pick another.
+Both places share `src/shared/CollectionRegistry.luau`, `PuzzleCatalog.luau`, and the puzzle modules. The server sends playable entries to the same gallery in Solo and Classic Duo. The gallery groups that list by collection and creates cards only for the open group. The Puzzle Collections header shows a pastel tab for each playable collection with its access, collected count, and percentage. Swipe the tab row to see additional collections. Browsing changes only the local view. The selected picture stays in the footer until you pick another.
 
 1. **Solo Studio.** Start lobby Play and open **Browse puzzles**. Expect Starter Collection with 10 puzzles and one Free tab. All, Easy, Medium, and Hard should show 10, 3, 4, and 3 pictures respectively. Select Cozy Cat, start painting, finish, replay, and choose another picture. Check portrait and landscape scrolling, thumbnails, and footer controls in the device emulator.
 2. **Classic Duo.** Run two lobby clients, invite and accept, then repeat via public queue. Select different pictures and check that both players see the two votes. Agree on one, ready one player, and change a filter. Readiness should persist. Change a vote and confirm readiness clears for both. Agree again and ready both to start the same board. Try replay and Mystery. Mystery is available under All in Duo and draws from the full playable list. It never counts toward collection totals.

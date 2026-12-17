@@ -96,6 +96,12 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	local reveal = false
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
+	local saveStatus = label(results, UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21), "", Enum.Font.Gotham, 12)
+	function api:setProgress(data)
+		gallery:setProgress(data)
+		saveStatus.Text = if data.status == "ready" then "" elseif data.status == "retrying" then "Save pending · Retrying…"
+			else "Saving artwork…"
+	end
 	local function formatTime(duration)
 		local seconds = math.max(0, math.floor(duration))
 		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
@@ -260,6 +266,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			item.stroke.Thickness = if selected then 3 else 1
 		end
 		if results.Visible then
+			saveStatus.Visible = not battleRound
 			local won = battleRound and data.winner == data.team
 			local resultHeight = if battleRound then math.clamp(gui.AbsoluteSize.Y - 18, 196, 266) else 266
 			results.Size = UDim2.new(0.84, 0, 0, resultHeight)
@@ -272,9 +279,9 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			replay.Size = UDim2.new(1, -20, 0, if battleRound then 42 else 32)
 			leaveResults.Position = UDim2.new(0, 10, 1, if battleRound then -47 else -43)
 			leaveResults.Size = UDim2.new(1, -20, 0, if battleRound then 40 else 32)
-			scores.Size = UDim2.new(1, -28, 0, if battleRound then math.min(89, resultHeight - 169) else 66)
+			scores.Size = UDim2.new(1, -28, 0, if battleRound then math.min(89, resultHeight - 169) else 46)
 			summary.Text = (puzzle and puzzle.name or "Mosaic") .. "  •  " .. (
-				if solo then "Time  " .. formatTime(data.completionTime) else formatTime(data.completionTime + 0.5) .. " playing together"
+				if solo then "Time  " .. formatTime(data.completionTime) else formatTime(data.completionTime) .. " playing together"
 			)
 			if battleRound then
 				local reason = if data.battleReason == "forfeit" then "Player left" elseif data.battleReason == "time" then "Time limit"

@@ -38,7 +38,7 @@ local function admireCanvas(puzzle)
 	})
 	cameraTween:Play()
 end
-local hud, pendingState
+local hud, pendingState, progress
 local function bindBoard(data, definition)
 	local key = tostring(data.sessionId) .. ":" .. tostring(data.roundId)
 	if not definition or effects.boundRound == key or loadingRound == key then return end
@@ -95,7 +95,10 @@ local function applyState(data)
 		hud:update(data, currentPuzzle)
 	end
 event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
-	if kind == "queue" or kind == "queueOpen" then
+	if kind == "progress" then
+		progress = data
+		if hud then hud:setProgress(data) end
+	elseif kind == "queue" or kind == "queueOpen" then
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
 		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" else "Partner found! Choose a puzzle together.")
@@ -110,6 +113,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 				effects.soundEnabled, effects.reduced = soundEnabled, reduced
 				if currentState then effects:refreshHints(currentState, true) end
 			end)
+			if progress then hud:setProgress(progress) end
 			if pendingState then applyState(pendingState) pendingState = nil end
 		end)
 	elseif kind == "state" then
