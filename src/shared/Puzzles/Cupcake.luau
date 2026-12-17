@@ -1,5 +1,6 @@
 -- Original Duo Mosaic pixel art. A dot is prefilled background.
 return {
+    collectionId = "starter",
     name = "Berry Cupcake", difficulty = "Medium", width = 20, height = 20,
     background = Color3.fromRGB(239, 231, 244),
     colors = {

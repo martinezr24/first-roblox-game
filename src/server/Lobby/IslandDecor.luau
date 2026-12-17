@@ -53,8 +53,9 @@ function Decor.bucket(parent, p, scale, accent)
 	G.disc(parent, "PaintSurface", p + Vector3.new(0, 2.75 * scale, 0), 3 * scale, 3 * scale, 0.15 * scale, accent)
 end
 
-function Decor.art(parent, frame, definition)
-	local pitch = 0.39
+local pitch = 0.39
+
+local function art(parent, frame, definition)
 	local width, height = #definition.rows[1], #definition.rows
 	G.part(parent, "ArtworkFrame", Vector3.new(width * pitch + 0.65, height * pitch + 0.65, 0.44), frame, C.wood)
 	G.part(parent, "ArtworkMat", Vector3.new(width * pitch + 0.3, height * pitch + 0.3, 0.1), frame * CFrame.new(0, 0, -0.25), definition.background)
@@ -74,13 +75,24 @@ function Decor.art(parent, frame, definition)
 	end
 end
 
+function Decor.easel(parent, base, artwork, shelfHeight)
+	local width = #artwork.rows[1] * pitch + 0.65
+	local height = #artwork.rows * pitch + 0.65
+	for _, side in ipairs({-1, 1}) do
+		local leg = base * CFrame.new(side * width * 0.32, shelfHeight / 2, 0)
+		G.part(parent, "EaselLeg", Vector3.new(0.4, shelfHeight, 0.55), leg, C.wood)
+	end
+	local ledge = base * CFrame.new(0, shelfHeight - 0.15, 0)
+	G.part(parent, "EaselShelf", Vector3.new(width + 0.5, 0.3, 1), ledge, C.wood)
+	art(parent, base * CFrame.new(0, shelfHeight + height / 2, 0), artwork)
+end
+
 function Decor.destination(parent, frame, style, accent, artwork)
 	local function piece(name, size, x, y, z, color, shape)
 		return G.part(parent, name, size, frame * CFrame.new(x, y, z), color, false, shape)
 	end
 	if style == "easel" then
-		piece("Easel", Vector3.new(2.5, 4.8, 0.6), 0, 2.4, 0, C.wood)
-		Decor.art(parent, frame * CFrame.new(0, 4.6, -0.5), artwork)
+		Decor.easel(parent, frame, artwork, 1.9)
 	elseif style == "clock" then
 		piece("ClockStand", Vector3.new(1.45, 4.8, 1.3), 0, 2.4, 0, C.wood)
 		local face = piece("ClockFace", Vector3.new(0.65, 5, 5), 0, 5.3, 0, accent, Enum.PartType.Cylinder)
@@ -96,7 +108,8 @@ function Decor.destination(parent, frame, style, accent, artwork)
 			piece("MuseumColumn", Vector3.new(1.4, 6, 1.7), side * 4.3, 3, 0, C.cream)
 		end
 		piece("MuseumCornice", Vector3.new(12, 0.7, 2.5), 0, 6.2, 0, accent)
-		Decor.art(parent, frame * CFrame.new(0, 3.2, 0.2), artwork)
+		piece("MuseumSill", Vector3.new(9, 0.5, 1.5), 0, 0.25, 0, C.cream)
+		art(parent, frame * CFrame.new(0, 0.5 + (#artwork.rows * pitch + 0.65) / 2, 0), artwork)
 	elseif style == "podium" then
 		for index, height in ipairs({2.6, 4.6, 1.7}) do
 			piece("PodiumBlock", Vector3.new(2.8, height, 2.7), (index - 2) * 2.9, height / 2, 0, if index == 2 then C.gold else accent)

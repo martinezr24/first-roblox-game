@@ -44,7 +44,7 @@ local function onPlayer(player)
 	if player.Character then task.spawn(placeCharacter, player, player.Character) end
 end
 local function lobbyState(message)
-	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", message = message or "Pick a studio or try Mosaic Battle." }
+	return { phase = "lobby", sessionId = 0, seat = 0, roundId = 0, puzzleId = "", areas = Island.areas, message = message }
 end
 local function closeSession(session, leaving, message)
 	localHost:close(session)

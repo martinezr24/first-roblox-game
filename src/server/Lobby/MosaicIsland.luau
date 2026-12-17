@@ -5,12 +5,10 @@ local Decor = require(script.Parent.IslandDecor)
 local C = G.colors
 local Island = {}
 
-local RESERVES = {
-	{ -42, -13, "Solo Studio", C.mint, "easel" },
-	{ -42, 14, "Time Attack", C.gold, "clock" },
-	{ 42, -13, "Mosaic Battle (2v2)", C.rose, "battle" },
-	{ 26, 36, "Leaderboards", C.blue, "podium" },
-	{ -26, 36, "Mosaic Museum", C.lilac, "museum" },
+local DESTINATIONS = {
+	{ -42, 0, "Solo Studio", C.blue, "easel" },
+	{ 42, 0, "Mosaic Battle (2v2)", C.lilac, "battle" },
+	{ 0, 38, "Mosaic Museum", C.gold, "museum" },
 }
 
 local function applyLighting()
@@ -74,21 +72,22 @@ end
 
 local function plaza(parent)
 	G.disc(parent, "PlazaPaving", Vector3.new(0, 5.09, 1), 49, 46, 0.28, C.cream, true)
-	G.disc(parent, "FountainPedestal", Vector3.new(0, 5.53, 0), 17.5, 17.5, 0.58, C.lilac, true)
-	G.disc(parent, "PorcelainBasin", Vector3.new(0, 6.08, 0), 15.5, 15.5, 0.6, C.cream, true)
-	G.disc(parent, "TurquoisePool", Vector3.new(0, 6.42, 0), 13.7, 13.7, 0.13, C.blue)
-	G.disc(parent, "PoolHighlight", Vector3.new(0, 6.50, 0), 11.9, 11.9, 0.04, Color3.fromRGB(159, 224, 224))
-	G.disc(parent, "FountainStem", Vector3.new(0, 7.45, 0), 2.2, 2.2, 2.4, C.cream)
-	G.disc(parent, "UpperBasin", Vector3.new(0, 8.75, 0), 6.5, 6.5, 0.55, C.rose)
-	G.disc(parent, "UpperPool", Vector3.new(0, 9.06, 0), 5.7, 5.7, 0.08, C.blue)
+	local fountain = G.group(parent, "GardenFountain")
+	G.disc(fountain, "FountainPedestal", Vector3.new(0, 5.53, 0), 17.5, 17.5, 0.58, C.lilac, true)
+	G.disc(fountain, "PorcelainBasin", Vector3.new(0, 6.08, 0), 15.5, 15.5, 0.6, C.cream, true)
+	G.disc(fountain, "TurquoisePool", Vector3.new(0, 6.42, 0), 13.7, 13.7, 0.13, C.blue)
+	G.disc(fountain, "PoolHighlight", Vector3.new(0, 6.50, 0), 11.9, 11.9, 0.04, Color3.fromRGB(159, 224, 224))
+	G.disc(fountain, "FountainStem", Vector3.new(0, 7.45, 0), 2.2, 2.2, 2.4, C.cream)
+	G.disc(fountain, "UpperBasin", Vector3.new(0, 8.75, 0), 6.5, 6.5, 0.55, C.rose)
+	G.disc(fountain, "UpperPool", Vector3.new(0, 9.06, 0), 5.7, 5.7, 0.08, C.blue)
 	for i = 0, 7 do
 		local angle = i * math.pi / 4
 		local x, z = math.cos(angle), math.sin(angle)
-		G.part(parent, "FountainRibbon", Vector3.new(0.24, 2.8, 0.24), CFrame.new(x * 3.12, 7.74, z * 3.12) * CFrame.Angles(0, -angle, 0.19), Color3.fromRGB(171, 223, 230))
+		G.part(fountain, "FountainRibbon", Vector3.new(0.24, 2.8, 0.24), CFrame.new(x * 3.12, 7.74, z * 3.12) * CFrame.Angles(0, -angle, 0.19), Color3.fromRGB(171, 223, 230))
 	end
-	Decor.brush(parent, CFrame.new(-0.7, 9.12, 0) * CFrame.Angles(0, 0.2, 0.32), 0.67, C.rose)
-	Decor.brush(parent, CFrame.new(0.6, 9.1, 0) * CFrame.Angles(0, -0.2, -0.35), 0.54, C.mint)
-	G.sign(parent, "WelcomeSign", Vector3.new(0, 13.1, 7), "MOSAIC ISLAND", "Follow mint tiles to Classic Duo", C.cream, 38)
+	Decor.brush(fountain, CFrame.new(-0.7, 9.12, 0) * CFrame.Angles(0, 0.2, 0.32), 0.67, C.rose)
+	Decor.brush(fountain, CFrame.new(0.6, 9.1, 0) * CFrame.Angles(0, -0.2, -0.35), 0.54, C.mint)
+	fountain:PivotTo(fountain:GetPivot() + Vector3.new(-41, 0, 24))
 	for i = 0, 15 do
 		local angle = i * math.pi / 8
 		local tint = ({C.mint, C.rose, C.blue, C.gold})[i % 4 + 1]
@@ -97,20 +96,17 @@ local function plaza(parent)
 end
 
 local function duoLandmark(parent, paths)
-	G.disc(parent, "StudioCourt", Vector3.new(0, 5.12, -31), 39, 26, 0.25, Color3.fromRGB(225, 234, 211), true)
-	for _, x in ipairs({-11, 11}) do
-		G.path(paths, Vector3.new(x, 5.18, 14), Vector3.new(x, 5.18, -25), 4.6, {C.cream, C.mint, C.blue})
-	end
-	G.path(paths, Vector3.new(-11, 5.21, -24), Vector3.new(11, 5.21, -24), 4.6, {C.mint, C.cream, C.blue})
+	G.disc(parent, "StudioCourt", Vector3.new(0, 5.12, -31), 39, 26, 0.25, C.rose:Lerp(C.cream, 0.5), true)
+	G.path(paths, Vector3.new(0, 5.22, -5), Vector3.new(0, 5.22, -27), 8, {C.cream, C.rose, C.rose})
 	for _, x in ipairs({-8, 8}) do
 		G.disc(parent, "BrushPlinth", Vector3.new(x, 5.65, -32), 5, 5, 0.8, C.cream, true)
 		Decor.brush(parent, CFrame.new(x, 6.05, -32) * CFrame.Angles(0, 0, x * 0.029), 1.25, if x < 0 then C.rose else C.mint)
 	end
-	G.part(parent, "StudioMarquee", Vector3.new(14, 4.4, 0.7), Vector3.new(0, 12.4, -32), C.mint)
+	G.part(parent, "StudioMarquee", Vector3.new(14, 4.4, 0.7), Vector3.new(0, 12.4, -32), C.rose)
 	for i, tint in ipairs({C.rose, C.lilac, C.gold, C.blue, C.mint}) do
 		G.part(parent, "MarqueeMosaic", Vector3.new(0.9, 0.9, 0.2), Vector3.new((i - 3) * 1.18, 10.95, -31.54), tint)
 	end
-	G.sign(parent, "DuoEntrance", Vector3.new(0, 13.1, -31.5), "CLASSIC DUO", "Find a partner or play with a friend", C.cream, 50)
+	G.sign(parent, "DuoEntrance", Vector3.new(0, 13.1, -31.5), "CLASSIC DUO", "Play with a friend", C.rose:Lerp(C.cream, 0.55), 78)
 	local pedestal = G.disc(parent, "MatchmakingPedestal", Vector3.new(0, 6.22, -28), 3.15, 3.15, 2.1, C.lilac, true)
 	G.disc(parent, "PedestalTop", Vector3.new(0, 7.34, -28), 3.45, 3.45, 0.25, C.cream)
 	local prompt = Instance.new("ProximityPrompt")
@@ -123,21 +119,23 @@ local function duoLandmark(parent, paths)
 	return prompt
 end
 
-local function futureAreas(parent, paths, artwork)
+local function secondaryDestinations(parent, paths, artwork)
 	local soloPrompt, battlePrompt
-	for _, config in ipairs(RESERVES) do
+	local areas = {}
+	for _, config in ipairs(DESTINATIONS) do
 		local x, z, name, accent, style = table.unpack(config)
 		local site = G.group(parent, name)
-		local start = if z > 28 then Vector3.new(x * 0.48, 5.17, 19) else Vector3.new(math.sign(x) * 21, 5.17, z * 0.65)
-		local stop = if z > 28 then Vector3.new(x, 5.17, z - 8) else Vector3.new(x - math.sign(x) * 8, 5.17, z)
-		G.path(paths, start, stop, 4.6, {C.cream, accent, C.cream})
-		G.disc(site, "ReservedTerrace", Vector3.new(x, 5.14, z), 19.5, 15, 0.3, accent:Lerp(C.cream, 0.48), true)
 		local position = Vector3.new(x, 5.29, z)
+		local direction = Vector3.new(x, 0, z).Unit
+		local pathCenter = Vector3.new(0, 5.22, 0)
+		G.path(paths, pathCenter + direction * 5, pathCenter + direction * (Vector3.new(x, 0, z).Magnitude - 6), 5.5, {C.cream, accent, C.cream})
+		G.disc(site, "GardenTerrace", Vector3.new(x, 5.14, z), 23, 18, 0.3, accent:Lerp(C.cream, 0.48), true)
 		local frame = CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
 		Decor.destination(site, frame, style, accent, if style == "museum" then artwork[1] else artwork[2])
 		local isSolo, isBattle = style == "easel", style == "battle"
-		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name,
-			if isSolo then "Choose a puzzle and paint" elseif isBattle then "Race to paint as a team" else "Future area", accent:Lerp(C.cream, 0.48), 40)
+		local detail = if isSolo then "Choose a puzzle and paint" elseif isBattle then "Race to paint as a team" else "Your art & collections · Coming soon"
+		G.sign(site, "AreaSign", position + Vector3.new(0, 8.5, 0), name, detail, accent:Lerp(C.cream, 0.48), 40)
+		table.insert(areas, { name = name, position = position, detail = detail })
 		if isSolo then
 			local marker = G.disc(site, "SoloStudioMarker", (frame * CFrame.new(0, 0.58, -4)).Position, 3.2, 3.2, 1.1, C.lilac, true)
 			soloPrompt = Instance.new("ProximityPrompt")
@@ -156,7 +154,7 @@ local function futureAreas(parent, paths, artwork)
 		end
 		Decor.plant(site, Vector3.new(x + 7.8, 5.1, z + 2), accent)
 	end
-	return soloPrompt, battlePrompt
+	return soloPrompt, battlePrompt, areas
 end
 
 local function decorate(parent, artwork)
@@ -177,12 +175,12 @@ local function decorate(parent, artwork)
 	end
 	local art = G.group(parent, "PlazaArt")
 	for index, x in ipairs({-24, 24}) do
-		local p = Vector3.new(x, 5.1, 24)
-		local frame = CFrame.lookAt(p + Vector3.new(0, 3.7, 0), Vector3.new(0, 8.8, 11))
-		Decor.art(art, frame, artwork[index])
-		Decor.brush(art, CFrame.new(p + Vector3.new(math.sign(x) * 3.8, 0, 0)) * CFrame.Angles(0, 0, -math.sign(x) * 0.32), 0.72, flowers[index])
-		Decor.bucket(art, p + Vector3.new(-math.sign(x) * 4, 0, 1), 1.05, flowers[index])
-		G.part(art, "EaselStand", Vector3.new(3, 3.4, 0.6), p + Vector3.new(0, 1.7, 0), C.wood)
+		local p = Vector3.new(x, 5, 24)
+		local base = CFrame.lookAt(p, Vector3.new(0, p.Y, 11))
+		local side = math.sign(x)
+		Decor.easel(art, base, artwork[index], 1.6)
+		Decor.brush(art, base * CFrame.new(side * 3.8, 0, 0) * CFrame.Angles(0, 0, -side * 0.32), 0.72, flowers[index])
+		Decor.bucket(art, (base * CFrame.new(-side * 4.8, 0, 0)).Position, 1.05, flowers[index])
 	end
 end
 
@@ -194,20 +192,19 @@ function Island.create()
 	local prompt = duoLandmark(G.group(model, "ClassicDuo"), paths)
 	local puzzles = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Puzzles")
 	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")) }
-	local soloPrompt, battlePrompt = futureAreas(G.group(model, "Destinations"), paths, artwork)
+	local soloPrompt, battlePrompt, areas = secondaryDestinations(G.group(model, "Destinations"), paths, artwork)
 	decorate(G.group(model, "GardenDecor"), artwork)
-	G.sign(model, "PlazaMapWest", Vector3.new(-15.5, 8.3, 8.5), "WEST GARDEN", "Solo Studio · Time Attack", C.cream, 24)
-	G.sign(model, "PlazaMapEast", Vector3.new(15.5, 8.3, 8.5), "EAST GARDEN", "Mosaic Battle · Leaderboards", C.cream, 24)
 	applyLighting()
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "PlazaSpawn"
 	spawn.Size = Vector3.new(11, 0.25, 5)
-	spawn.Position = Vector3.new(0, 5.12, 16)
+	spawn.Position = Vector3.new(0, 5.25, 0)
 	spawn.Anchored, spawn.Neutral, spawn.Transparency = true, true, 1
 	spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = false, false, false
 	spawn.Parent = model
-	return { model = model, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, spawn = Vector3.new(0, 9, 16) }
+	table.insert(areas, { name = "Classic Duo", position = prompt.Parent.Position, detail = "Invite a friend or find a partner" })
+	return { model = model, areas = areas, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, spawn = spawn.Position + Vector3.new(0, 3.75, 0) }
 end
 
 return Island

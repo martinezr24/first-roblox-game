@@ -1,5 +1,6 @@
 -- Original Duo Mosaic pixel art. A dot is prefilled background.
 return {
+    collectionId = "starter",
     name = "Bumble Bee", difficulty = "Medium", width = 20, height = 20,
     background = Color3.fromRGB(224, 242, 228),
     colors = {

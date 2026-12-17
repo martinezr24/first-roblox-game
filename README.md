@@ -21,7 +21,7 @@ The default Rojo project is an alias for the lobby, so `rojo serve` still works.
 
 ## Test Solo Studio in Roblox Studio
 
-1. Open the lobby project and press **Play**. Follow the west garden signs to the framed easel and use **Browse puzzles**. Use the difficulty filters to try **Cozy Cat** (Easy), **Bumble Bee** (Medium), and **Koi Pond** (Hard). Choose **Start painting** and confirm the arena opens without waiting for a partner.
+1. Open the lobby project and press **Play**. Follow the blue path west to the framed easel and use **Browse puzzles**. Use the difficulty filters to try **Cozy Cat** (Easy), **Bumble Bee** (Medium), and **Koi Pond** (Hard). Choose **Start painting** and confirm the arena opens without waiting for a partner.
 2. Walk across tiles using different colors. Confirm all puzzle colors are assigned to you, only matching tiles clear, and the percentage and elapsed timer update. Finish an Easy puzzle and check the overhead reveal and solo results. Replay it and verify the board and timer reset. Try **Choose another puzzle**, then **Return to plaza**.
 3. Run **Server & Clients** with three clients. Start Solo on one client and form a Classic Duo on the other two. Check that paint, progress, and completion stay in their own arenas. Return the solo player to the island while the duo keeps playing, then repeat with the duo returning first. While queued or responding to an invitation, the Solo Studio prompt should direct the player to clear that activity before opening the solo gallery.
 4. Use Studio's device emulator in portrait and landscape. Tap the Solo Studio prompt, scroll the gallery, change difficulty, start a round, and use the movement control and palette. Check that the percentage, clock, and completion actions stay readable on a small viewport.
@@ -66,12 +66,36 @@ The arena looks up the record by its server's private server ID. The record cont
 
 The shared mode registry derives player count from team count and team size. Solo and Classic Duo use the full Shared palette by default. `ColorAssignment` grants the full palette to every seat under Shared. Assigned keeps the existing two-player partition, which balances work by tile counts where the puzzle permits. Both modes use the same arena lifecycle and walk-to-paint logic. The server records when each board becomes playable and freezes the elapsed duration when the last tile is painted. Progress is kept only for the session.
 
+## Browse and test collections in Studio
+
+Both places share `src/shared/CollectionRegistry.luau`, `PuzzleCatalog.luau`, and the puzzle modules. The server sends playable entries to the same gallery in Solo and Classic Duo. The gallery groups that list by collection and creates cards only for the open group. The Puzzle Collections header shows a pastel tab for each playable collection with its access and puzzle count. Swipe the tab row to see additional collections. Browsing changes only the local view. The selected picture stays in the footer until you pick another.
+
+1. **Solo Studio.** Start lobby Play and open **Browse puzzles**. Expect Starter Collection with 10 puzzles and one Free tab. All, Easy, Medium, and Hard should show 10, 3, 4, and 3 pictures respectively. Select Cozy Cat, start painting, finish, replay, and choose another picture. Check portrait and landscape scrolling, thumbnails, and footer controls in the device emulator.
+2. **Classic Duo.** Run two lobby clients, invite and accept, then repeat via public queue. Select different pictures and check that both players see the two votes. Agree on one, ready one player, and change a filter. Readiness should persist. Change a vote and confirm readiness clears for both. Agree again and ready both to start the same board. Try replay and Mystery. Mystery is available under All in Duo and draws from the full playable list. It never counts toward collection totals.
+3. **Second collection.** In a disposable local test copy, duplicate CozyCat as TestKitten, set its display name to Test Kitten and its collectionId to `cute_animals`. Restart Play. Use the collection tabs to switch between Starter and Cute Animals. Check that Hard shows an empty result in Cute Animals and All restores its one card. In Duo, have one player browse away while the other votes. Confirm the page stays put and the footer identifies the off-page selection. Match on Test Kitten and start. Repeat in the standalone two-client arena preview. Discard the test copy afterward.
+
+## Add a collection
+
+Add a row to the definitions in `src/shared/CollectionRegistry.luau`. For example, a future free group could use
+
+```luau
+{
+    id = "ocean_friends", name = "Ocean Friends", order = 50, access = "Free",
+    description = "Paint a reef full of colorful sea life.",
+},
+```
+
+Use a unique lowercase ID starting with a letter. Digits and underscores are allowed after the first letter. Lower order values appear first, with ID breaking ties. Change the display name freely and keep the ID stable. Membership comes from each puzzle's `collectionId`. Empty groups stay hidden. Cute Animals, Sweet Treats, and Dreamy Landscapes already have placeholder definitions with Free access. Review that classification before adding content.
+
+The accepted classifications are `Free`, `Premium`, and `Earnable`. Only Free entries currently enter the playable catalog. Both `Catalog.get(id)` and `Catalog.list()` use this restriction, including direct selection, replay, and Mystery. `Catalog.collections()` returns ordered groups with a collection definition and its puzzles. Pass a server list to group just those entries. Keep `InitialPuzzleId` in a free collection. See the [roadmap](docs/ROADMAP.md) for future ownership and hosted access.
+
 ## Add a puzzle
 
 Each `ModuleScript` under `src/shared/Puzzles` is discovered automatically when a new server starts. Create a uniquely named `.luau` file returning a table, for example:
 
 ```luau
 return {
+    collectionId = "starter",
     name = "My Mosaic",
     difficulty = "Easy", -- Easy, Medium, or Hard
     width = 4,
@@ -92,21 +116,24 @@ return {
 
 A `.` is prefilled background; every other character maps to a palette key and must be painted. Width and height may independently range from 4 to 32. Provide exactly `height` rows of exactly `width` single-byte characters; use 2–8 distinct uppercase letters or digits as palette keys, and use each color at least once. Provide a `Color3` for the background and every named color. The current collection uses 12×12 for Easy, 20×20 for Medium, and 32×32 for Hard; custom dimensions are supported within the bounds. Keep large puzzles and color counts modest for mobile play. Restart the Studio play session after adding a module so both server and clients load the same catalog.
 
+The case-sensitive file stem becomes the permanent puzzle ID. Keep it stable, even if you change the display name. The ID `__DUO_MYSTERY__` is reserved. Optional `competitiveEligible` accepts a boolean for future rotation rules. Existing Battle selection still uses difficulty.
+
 The catalog validates each module before adding it, reports invalid definitions in Studio Output, and excludes them from selection. The original axolotl keeps its existing `size = 12` field as a shorthand for equal width and height.
 
 ## Customize Mosaic Island
 
-In a Studio playtest, expand `Workspace > MosaicIsland` to inspect the generated groups. `Shoreline` contains the ocean, beaches and hills. `FountainPlaza` sits at the center. The two-brush Classic Duo arch is just north of the fountain, with Solo Studio and Time Attack to the west, Mosaic Battle to the east, and Mosaic Museum and Leaderboards to the south.
+In a Studio playtest, expand `Workspace > MosaicIsland` to inspect the generated groups. `Shoreline` contains the ocean, beaches and hills. `FountainPlaza` sits at the center. The pink path leads straight north from spawn to Classic Duo. Solo Studio sits west, Mosaic Battle east, and the Mosaic Museum landmark south. The fountain sits in the southwest garden.
 Use Studio's Move tool and Properties panel during Play to preview changes. To keep a change after stopping, copy the position, size, or color into the Rojo source and play again.
 
-- Edit `MosaicIsland.luau` to move destinations in `RESERVES`, change the `duoLandmark` layout, alter the shoreline, or adjust daylight.
+- Edit `MosaicIsland.luau` to move destinations in `DESTINATIONS`, change the `duoLandmark` layout, alter the shoreline, or adjust daylight.
 - Edit the palette in `IslandGeometry.luau` for shared colors. Path colors are supplied at each path call. `IslandDecor.luau` contains the reusable props, including framed pixel art that reads puzzle definitions directly.
 - The generator supplies sea air when there is no Atmosphere in Lighting. To art-direct the haze or use a custom sky, add an Atmosphere or Sky to Lighting in the Studio place and save the place.
 
 ## Project structure and assets
 
 - `src/shared/Puzzles/`: the ten separate puzzle definitions.
-- `src/shared/PuzzleCatalog.luau`: automatic discovery and validation.
+- `src/shared/CollectionRegistry.luau` holds collection definitions.
+- `src/shared/PuzzleCatalog.luau` discovers, validates, and groups playable puzzles.
 - `src/shared/ColorBalance.luau` and `PuzzleState.luau`: exclusive color balancing and puzzle state independent of UI.
 - `src/server/Lobby/MosaicIsland.luau`: the island layout, lighting, plaza, Classic Duo landmark, and future destinations.
 - `src/server/Lobby/IslandGeometry.luau` and `IslandDecor.luau`: geometry, paths, signs, palette, and art props.

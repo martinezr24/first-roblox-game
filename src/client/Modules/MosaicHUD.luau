@@ -47,8 +47,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	countdown.BackgroundColor3, countdown.BackgroundTransparency = PAPER, 0.05
 	countdown.Visible = false
 	round(countdown, 18)
-	local soundButton = button(panel, "Sound: on", UDim2.new(0, 14, 0, 108), UDim2.new(0.5, -18, 0, 27)) soundButton.TextSize = 11
-	local effectsButton = button(panel, "Effects: full", UDim2.new(0.5, 4, 0, 108), UDim2.new(0.5, -18, 0, 27)) effectsButton.TextSize = 11
+	local soundButton = button(panel, "Sound: on", UDim2.new(0, 14, 1, -36), UDim2.new(0.5, -18, 0, 27)) soundButton.TextSize = 11
+	local effectsButton = button(panel, "Effects: full", UDim2.new(0.5, 4, 1, -36), UDim2.new(0.5, -18, 0, 27)) effectsButton.TextSize = 11
 	local arenaReturn = button(gui, "Return to plaza", UDim2.new(0.5, 0, 0, 162), UDim2.fromOffset(230, 44))
 	arenaReturn.AnchorPoint = Vector2.new(0.5, 0)
 	arenaReturn.Visible = false
@@ -120,12 +120,42 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		local sky = tostring(math.floor(fraction(data.teams[2]) * 100)) .. "%"
 		return "Coral " .. coral .. "    •    Sky " .. sky
 	end
+	local player = game:GetService("Players").LocalPlayer
+	local function updateArea()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local nearest, distance = nil, 22
+		if root then
+			for _, area in ipairs(current.areas or {}) do
+				local offset = area.position - root.Position
+				local horizontal = Vector2.new(offset.X, offset.Z).Magnitude
+				if horizontal < distance then
+					nearest, distance = area, horizontal
+				end
+			end
+		end
+		panel.Size = UDim2.new(0.9, 0, 0, if nearest then 90 else 128)
+		if nearest then
+			title.Text = string.upper(nearest.name)
+			message.Text = nearest.detail
+			progress.Text, individual.Text = "", ""
+		else
+			title.Text = "MOSAIC ISLAND"
+			message.Text = current.message or "Follow the pink path to Classic Duo."
+			progress.Text = "North · Classic Duo     South · Mosaic Museum"
+			individual.Text = "West · Solo Studio     East · Mosaic Battle"
+		end
+	end
 	local timerBudget = 0
 	RunService.Heartbeat:Connect(function(dt)
 		timerBudget += dt
 		if timerBudget >= 0.25 then
 			timerBudget = 0
-			updateClock()
+			if current and current.phase == "lobby" then
+				updateArea()
+			else
+				updateClock()
+			end
 		end
 	end)
 	local function makePalette(puzzle, id)
@@ -162,6 +192,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		local bottomOffset = if battleRound and UserInputService.TouchEnabled and gui.AbsoluteSize.Y >= 400 then -66 else -12
 		bottom.Position = UDim2.new(0.5, 0, 1, bottomOffset)
 		countdown.Visible = not reveal and battleRound and data.phase == "countdown"
+		if data.phase ~= "lobby" then panel.Size = UDim2.new(0.9, 0, 0, 144) end
 		track.Visible = not battleRound
 		for index, item in ipairs(battleTracks) do
 			item.base.Visible = battleRound
@@ -184,11 +215,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 		end
 		if data.phase == "lobby" then
 			gallery:hide()
-			title.Text = "MOSAIC ISLAND"
-			message.Text = data.message or "Find a partner at Classic Duo."
-			progress.Text = "West garden · Solo Studio"
-			individual.Text = "North · Classic Duo     East · Mosaic Battle"
-			fill.Size = UDim2.fromScale(0, 1)
+			track.Visible = false
+			updateArea()
 			confetti:ClearAllChildren()
 			return
 		end

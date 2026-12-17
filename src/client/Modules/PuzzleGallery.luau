@@ -3,10 +3,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
 local Gallery = {}
 local MYSTERY = "__DUO_MYSTERY__"
-local INK = Color3.fromRGB(70, 68, 78)
-local MUTED = Color3.fromRGB(116, 116, 119)
-local PAPER = Color3.fromRGB(255, 252, 247)
-local SAGE = Color3.fromRGB(92, 146, 115)
+local INK = Color3.fromRGB(31, 34, 36)
+local MUTED = Color3.fromRGB(100, 102, 104)
+local PAPER = Color3.fromRGB(251, 249, 243)
+local SAGE = Color3.fromRGB(61, 122, 87)
+local MINT = Color3.fromRGB(199, 224, 205)
+local TAB_COLORS = { MINT, Color3.fromRGB(239, 228, 237), Color3.fromRGB(247, 232, 209) }
 local PARTNER = Color3.fromRGB(162, 111, 156)
 local function make(class, props, parent)
 	local item = Instance.new(class)
@@ -65,57 +67,155 @@ end
 
 function Gallery.mount(parent, catalog, onAction)
 	local root = make("Frame", { Name = "PuzzleGallery", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.95, 0.96), BackgroundColor3 = PAPER, BorderSizePixel = 0 }, parent)
-	make("UISizeConstraint", { MaxSize = Vector2.new(850, 720) }, root)
+	make("UISizeConstraint", { MaxSize = Vector2.new(760, 820) }, root)
 	corner(root, 16)
-	local heading = text(root, "Choose your mosaic", 20, Enum.Font.GothamBold)
-	heading.Position, heading.Size, heading.TextXAlignment = UDim2.fromOffset(16, 8), UDim2.new(1, -32, 0, 25), Enum.TextXAlignment.Center
-	local subtitle = text(root, "What will you create together?", 12)
-	subtitle.Position, subtitle.Size, subtitle.TextXAlignment, subtitle.TextColor3 = UDim2.fromOffset(16, 34), UDim2.new(1, -32, 0, 20), Enum.TextXAlignment.Center, MUTED
-	local filters = make("Frame", { Position = UDim2.fromOffset(12, 59), Size = UDim2.new(1, -24, 0, 38), BackgroundTransparency = 1 }, root)
+	local groups = Catalog.collections(catalog)
+	local page = 0
+	local heading = text(root, "Puzzle Collections", 32, Enum.Font.GothamBold)
+	heading.TextScaled = true
+	make("UITextSizeConstraint", { MaxTextSize = 32 }, heading)
+	local subtitle = text(root, "Find your next creation.", 16)
+	subtitle.TextColor3 = MUTED
+	local leave = button(root, "×")
+	leave.Name, leave.TextSize = "BackToIsland", 26
+	leave.Size = UDim2.fromOffset(44, 44)
+
+	local tabs = make("ScrollingFrame", {
+		Name = "Collections", BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 3, ScrollingDirection = Enum.ScrollingDirection.X,
+		CanvasSize = UDim2.new(),
+	}, root)
+	local tabButtons = {}
+	for index, group in ipairs(groups) do
+		local collection = group.collection
+		local tab = button(tabs, "")
+		tab.Name = "Collection_" .. collection.id
+		tab.BackgroundColor3 = TAB_COLORS[(index - 1) % #TAB_COLORS + 1]
+		tab.AutoButtonColor = #groups > 1
+		local name = text(tab, collection.name, 18, Enum.Font.GothamBold)
+		local detail = text(tab, "", 15)
+		detail.TextColor3 = Color3.fromRGB(79, 88, 84)
+		for _, label in ipairs({ name, detail }) do
+			label.TextXAlignment, label.TextScaled = Enum.TextXAlignment.Center, true
+			make("UITextSizeConstraint", { MaxTextSize = label.TextSize }, label)
+		end
+		local outline = make("UIStroke", {
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = SAGE, Thickness = 2,
+		}, tab)
+		tabButtons[index] = { button = tab, name = name, detail = detail, outline = outline }
+	end
+	local filters = make("Frame", { BackgroundTransparency = 1 }, root)
 	make("UIGridLayout", { CellSize = UDim2.new(0.25, -4, 1, 0), CellPadding = UDim2.fromOffset(4, 0), SortOrder = Enum.SortOrder.LayoutOrder }, filters)
-	local list = make("ScrollingFrame", { Name = "Cards", Position = UDim2.fromOffset(12, 104), Size = UDim2.new(1, -24, 1, -222), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y }, root)
+	local filterLabel = text(root, "Difficulty", 16, Enum.Font.GothamBold)
+	local list = make("ScrollingFrame", {
+		Name = "Cards", BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
+		ScrollBarImageColor3 = SAGE, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, root)
+	make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }, list)
 	local layout = make("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, CellSize = UDim2.fromOffset(150, 220) }, list)
-	local status = text(root, "Waiting for players...", 12)
-	status.Position, status.Size, status.TextWrapped = UDim2.new(0, 16, 1, -111), UDim2.new(1, -32, 0, 46), true
+	local empty = text(root, "No puzzles at this difficulty. Try All.", 13)
+	empty.TextXAlignment, empty.TextWrapped = Enum.TextXAlignment.Center, true
+	local status = text(root, "", 14, Enum.Font.GothamMedium)
+	status.TextWrapped, status.TextXAlignment = true, Enum.TextXAlignment.Center
 	local ready = button(root, "Ready")
-	ready.Position, ready.Size = UDim2.new(0, 12, 1, -56), UDim2.new(0.68, -16, 0, 44)
-	local leave = button(root, "Return to plaza")
-	leave.Position, leave.Size = UDim2.new(0.68, 0, 1, -56), UDim2.new(0.32, -12, 0, 44)
-	leave.TextSize, leave.TextWrapped = 11, true
+	ready.TextSize, ready.TextWrapped = 18, true
 
 	local cards, names, filterButtons = {}, { [MYSTERY] = "Mystery puzzle" }, {}
+	local pageById = {}
+	for index, group in ipairs(groups) do
+		for _, entry in ipairs(group.puzzles) do
+			names[entry.id] = entry.name
+			pageById[entry.id] = index
+		end
+	end
 	local current, activeFilter = nil, "All"
 	local soloChoice, render
 	local function adjustLayout()
-		local width = list.AbsoluteSize.X
-		if width <= 0 then return end
-		local columns = if width >= 620 then 3 elseif width >= 235 then 2 else 1
-		local cardWidth = math.floor((width - 6 - (columns - 1) * 8) / columns)
-		cardWidth = math.max(cardWidth, 1)
-		local previewHeight = math.max(cardWidth - 16, 1)
-		layout.CellSize = UDim2.fromOffset(cardWidth, previewHeight + 86)
+		local width, height = root.AbsoluteSize.X, root.AbsoluteSize.Y
+		if width <= 0 or height <= 0 then return end
+		local compact = height < 500
+		local narrow = width < 500
+		local pad = if compact or narrow then 12 else 22
+		local content = width - 2 * pad
+		local top = if compact then 52 else 86
+		local tabHeight = if compact then 44 else 68
+		local inlineFilters = compact and width >= 500
+		local filterWidth = if narrow then content elseif inlineFilters then 292 else 332
+		local tabSpace = if inlineFilters then content - filterWidth - 8 else content
+		local tabWidth = math.max(154, math.floor((tabSpace + 6) / math.min(#groups, 3)) - 10)
+		heading.Position = UDim2.fromOffset(pad, if compact then 8 else 14)
+		heading.Size = UDim2.fromOffset(content - 50, if compact then 32 else 38)
+		subtitle.Visible = not compact
+		subtitle.Position, subtitle.Size = UDim2.fromOffset(pad, 52), UDim2.fromOffset(content, 23)
+		leave.Position = UDim2.new(1, -pad - 44, 0, if compact then 3 else 13)
+		tabs.Position, tabs.Size = UDim2.fromOffset(pad, top), UDim2.fromOffset(tabSpace, tabHeight + 8)
+		tabs.CanvasSize = UDim2.fromOffset(#groups * (tabWidth + 10) - 6, 0)
+		if page > 0 then
+			local left = (page - 1) * (tabWidth + 10)
+			tabs.CanvasPosition = Vector2.new(math.clamp(tabs.CanvasPosition.X, math.max(0, left + tabWidth + 4 - tabSpace), left), 0)
+		end
+		for index, tab in ipairs(tabButtons) do
+			tab.button.Position = UDim2.fromOffset(2 + (index - 1) * (tabWidth + 10), 2)
+			tab.button.Size = UDim2.fromOffset(tabWidth, tabHeight)
+			local inline = compact and tabWidth >= 300
+			tab.name.Position = UDim2.fromOffset(8, if inline then 0 else 2)
+			tab.name.Size = if inline then UDim2.new(0.6, -12, 1, 0) else UDim2.new(1, -16, 0.5, -2)
+			tab.detail.Position = if inline then UDim2.fromScale(0.6, 0) else UDim2.fromScale(0, 0.5)
+			tab.detail.Size = if inline then UDim2.new(0.4, -8, 1, 0) else UDim2.new(1, 0, 0.5, -3)
+		end
+		local filterTop = if inlineFilters then top + 5 else top + tabHeight + (if compact then 8 else 14)
+		filterLabel.Visible = not narrow and not inlineFilters
+		filterLabel.Position, filterLabel.Size = UDim2.fromOffset(pad, filterTop), UDim2.fromOffset(content - filterWidth, 38)
+		filters.Position = UDim2.new(1, -pad - filterWidth, 0, filterTop)
+		filters.Size = UDim2.fromOffset(filterWidth, 38)
+		local listTop = filterTop + (if inlineFilters then 48 else 50)
+		local actionHeight = if compact then 44 else 54
+		local statusHeight = if current and current.mode == "Solo" then 30 else 46
+		local footer = actionHeight + statusHeight + pad
+		list.Position = UDim2.fromOffset(pad - 4, listTop)
+		list.Size = UDim2.new(1, -2 * pad + 12, 1, -listTop - footer)
+		empty.Position, empty.Size = list.Position, list.Size
+		status.Position, status.Size = UDim2.new(0, pad, 1, -footer), UDim2.fromOffset(content, statusHeight)
+		ready.Position, ready.Size = UDim2.new(0, pad, 1, -actionHeight - pad), UDim2.fromOffset(content, actionHeight)
+		ready.TextSize = if compact or narrow then 15 else 18
+
+		local columns = if content >= 486 then 3 elseif content >= 240 then 2 else 1
+		local cardWidth = math.floor((content - (columns - 1) * 8) / columns)
+		local previewHeight = math.min(cardWidth - 20, math.max(100, height - listTop - footer - 102))
+		layout.CellSize = UDim2.fromOffset(cardWidth, previewHeight + 94)
 		for _, card in pairs(cards) do
-			card.preview.Size = UDim2.new(1, -16, 0, previewHeight)
-			card.name.Position = UDim2.fromOffset(8, previewHeight + 12)
-			card.meta.Position = UDim2.fromOffset(8, previewHeight + 32)
-			card.badge.Position = UDim2.fromOffset(8, previewHeight + 51)
+			card.preview.Position = UDim2.fromOffset(math.floor((cardWidth - previewHeight) / 2), 10)
+			card.preview.Size = UDim2.fromOffset(previewHeight, previewHeight)
+			card.name.TextSize = if cardWidth >= 180 then 18 else 14
+			card.meta.TextSize = if cardWidth >= 180 then 15 else 12
+			card.badge.TextSize = if cardWidth >= 180 then 14 else 12
+			card.name.Position = UDim2.fromOffset(10, previewHeight + 18)
+			card.meta.Position = UDim2.fromOffset(10, previewHeight + 42)
+			card.badge.Position = UDim2.fromOffset(10, previewHeight + 65)
 		end
 	end
 	local function updateCanvas()
 		list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 8)
 	end
-	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(adjustLayout)
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(adjustLayout)
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
 	local function applyVisibility()
+		local visible = 0
 		for id, card in pairs(cards) do
-			local available = id ~= MYSTERY or not current or current.mode ~= "Solo"
+			local available = id ~= MYSTERY or current.mode ~= "Solo"
 			card.button.Visible = available and (activeFilter == "All" or card.difficulty == activeFilter)
+			if card.button.Visible and id ~= MYSTERY then visible += 1 end
 		end
+		empty.Visible = visible == 0
+		local total = #groups[page].puzzles
+		local count = if activeFilter == "All" then tostring(total) else string.format("%d of %d", visible, total)
+		local caption = count .. (if total == 1 then " puzzle" else " puzzles")
+		tabButtons[page].detail.Text = groups[page].collection.access .. " · " .. caption
 	end
 	local function setFilter(filter)
 		activeFilter = filter
 		applyVisibility()
-		for key, filterButton in pairs(filterButtons) do filterButton.BackgroundColor3 = if key == filter then Color3.fromRGB(190, 219, 195) else Color3.fromRGB(235, 241, 231) end
+		for key, filterButton in pairs(filterButtons) do filterButton.BackgroundColor3 = if key == filter then MINT else Color3.fromRGB(235, 241, 231) end
 		list.CanvasPosition = Vector2.zero
 		task.defer(updateCanvas)
 	end
@@ -127,8 +227,8 @@ function Gallery.mount(parent, catalog, onAction)
 	end
 	local function addCard(entry, order, puzzle)
 		local cardButton = button(list, "")
-		cardButton.Name, cardButton.LayoutOrder, cardButton.BackgroundColor3 = "Puzzle_" .. entry.id, order, Color3.fromRGB(248, 249, 244)
-		local outline = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(225, 232, 223), Thickness = 1 }, cardButton)
+		cardButton.Name, cardButton.LayoutOrder, cardButton.BackgroundColor3 = "Puzzle_" .. entry.id, order, PAPER
+		local outline = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(224, 224, 216), Thickness = 1 }, cardButton)
 		local preview = make("Frame", { Name = "Preview", Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 100), BackgroundColor3 = Color3.fromRGB(230, 232, 238), BorderSizePixel = 0, ClipsDescendants = true }, cardButton)
 		corner(preview, 8)
 		if puzzle then
@@ -144,7 +244,6 @@ function Gallery.mount(parent, catalog, onAction)
 		local badge = text(cardButton, "", 11, Enum.Font.GothamBold)
 		badge.Size = UDim2.new(1, -16, 0, 20)
 		cards[entry.id] = { button = cardButton, outline = outline, preview = preview, name = name, meta = meta, badge = badge, difficulty = entry.difficulty }
-		names[entry.id] = entry.name
 		cardButton.Activated:Connect(function()
 			if not current or current.seat == 0 or current.busy then return end
 			if current.mode == "Solo" then
@@ -157,19 +256,46 @@ function Gallery.mount(parent, catalog, onAction)
 			end
 		end)
 	end
-	for index, entry in ipairs(catalog) do
-		local puzzle = Catalog.get(entry.id)
-		if puzzle then addCard(entry, index, puzzle) end
+	-- Only the open collection needs thumbnail instances. Voting never rebuilds the grid.
+	local function showPage(index)
+		local group = groups[index]
+		if page ~= index then
+			for _, card in pairs(cards) do card.button:Destroy() end
+			table.clear(cards)
+			page = index
+			for i, tab in ipairs(tabButtons) do
+				tab.outline.Enabled = #groups > 1 and i == page
+				local total = #groups[i].puzzles
+				tab.detail.Text = groups[i].collection.access .. " · " .. total .. (if total == 1 then " puzzle" else " puzzles")
+			end
+			for order, entry in ipairs(group.puzzles) do
+				addCard(entry, order, Catalog.get(entry.id))
+			end
+			addCard({ id = MYSTERY, name = names[MYSTERY], difficulty = "Mystery" }, #group.puzzles + 1, nil)
+		end
+		adjustLayout()
+		setFilter(activeFilter)
 	end
-	addCard({ id = MYSTERY, name = "Mystery puzzle", difficulty = "Mystery" }, #catalog + 1, nil)
+	for index, tab in ipairs(tabButtons) do
+		tab.button.Activated:Connect(function()
+			if not current or current.busy or page == index then return end
+			showPage(index)
+			render()
+		end)
+	end
+
 	local api = { root = root }
 	function api:update(data)
-		if data.mode == "Solo" and (not current or current.mode ~= "Solo" or current.sessionId ~= data.sessionId
-			or current.phase ~= data.phase or data.message) then
+		local opening = not current or current.mode ~= data.mode or current.sessionId ~= data.sessionId
+			or current.phase ~= data.phase
+		if data.mode == "Solo" and (opening or data.message) then
 			soloChoice = data.yourVote
 		end
 		current = data
-		applyVisibility()
+		if opening then
+			activeFilter = "All"
+			showPage(pageById[data.yourVote] or 1)
+		end
 		render()
 	end
 	function api:hide()
@@ -178,12 +304,17 @@ function Gallery.mount(parent, catalog, onAction)
 	render = function()
 		local data = current
 		local solo = data.mode == "Solo"
-		heading.Text = if solo then "Solo Studio" else "Choose your mosaic"
-		subtitle.Text = if solo then "Pick a puzzle and paint at your own pace." else "What will you create together?"
-		leave.Text = if data.phase == "soloMenu" then "Back to island" else "Return to plaza"
+		subtitle.Text = if solo then "Find your next creation." else "Choose a mosaic together."
 		local choice = if solo then soloChoice else data.yourVote
-		local you = names[choice] or "—"
-		local partner = if data.active then names[data.partnerVote] or "—" else "Waiting for player"
+		local function selectionName(id)
+			local index = pageById[id]
+			if index and index ~= page then
+				return names[id] .. " (" .. groups[index].collection.name .. ")"
+			end
+			return names[id] or "—"
+		end
+		local you = selectionName(choice)
+		local partner = if data.active then selectionName(data.partnerVote) else "Waiting for player"
 		local matched = data.active and data.yourVote ~= "" and data.yourVote == data.partnerVote
 		if solo then
 			status.Text = data.message or ("Selected: " .. you)
@@ -197,10 +328,10 @@ function Gallery.mount(parent, catalog, onAction)
 		status.TextColor3 = if matched then SAGE else INK
 		ready.Text = if solo then (if data.busy then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
 		ready.TextTransparency = if data.seat == 0 or data.busy then 0.5 else 0
-		ready.BackgroundColor3 = if matched or solo then Color3.fromRGB(190, 219, 195) else Color3.fromRGB(227, 236, 226)
+		ready.BackgroundColor3 = if matched or solo then MINT else Color3.fromRGB(227, 236, 226)
 		for id, card in pairs(cards) do
 			local mine, theirs = data.seat ~= 0 and id == choice, not solo and data.seat ~= 0 and data.active and id == data.partnerVote
-			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(225, 232, 223)
+			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(224, 224, 216)
 			card.outline.Thickness = if mine or theirs then 3 else 1
 			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Partner's pick" else ""
 			card.badge.TextColor3 = if theirs and not mine then PARTNER else SAGE
@@ -217,8 +348,6 @@ function Gallery.mount(parent, catalog, onAction)
 	leave.Activated:Connect(function()
 		if current and not current.busy then onAction("leave") end
 	end)
-	adjustLayout()
-	setFilter(activeFilter)
 	return api
 end
 return Gallery

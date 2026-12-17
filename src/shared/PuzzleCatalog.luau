@@ -1,9 +1,14 @@
 -- Puzzle modules are discovered automatically. Invalid modules are skipped.
+local registry = require(script.Parent:WaitForChild("CollectionRegistry"))
 local Catalog = {}
 local entries, byId = {}, {}
 
-local function validate(puzzle)
+local function validate(puzzle, id)
 	assert(type(puzzle) == "table", "definition must return a table")
+	assert(id ~= "" and id ~= "__DUO_MYSTERY__", "invalid or reserved puzzle ID")
+	assert(not byId[id], "duplicate puzzle ID " .. id)
+	assert(registry[puzzle.collectionId], "unknown collectionId " .. tostring(puzzle.collectionId))
+	assert(puzzle.competitiveEligible == nil or type(puzzle.competitiveEligible) == "boolean", "competitiveEligible must be boolean")
 	assert(type(puzzle.name) == "string" and #puzzle.name > 0 and #puzzle.name <= 60, "name must be 1–60 characters")
 	assert(puzzle.difficulty == "Easy" or puzzle.difficulty == "Medium" or puzzle.difficulty == "Hard", "invalid difficulty")
 	local width, height = puzzle.width or puzzle.size, puzzle.height or puzzle.size
@@ -28,6 +33,7 @@ local function validate(puzzle)
 		end
 	end
 	for key, count in pairs(counts) do assert(count > 0, "unused color " .. key) end
+	puzzle.id = id -- The case-sensitive ModuleScript name is the permanent puzzle ID.
 	puzzle.width, puzzle.height = width, height
 	return puzzle
 end
@@ -38,20 +44,47 @@ function Catalog.refresh()
 	for _, module in ipairs(script.Parent:WaitForChild("Puzzles"):GetChildren()) do
 		if module:IsA("ModuleScript") and not seen[module] then
 			seen[module] = true
-			local ok, result = pcall(function() return validate(require(module)) end)
-			if ok then
-				byId[module.Name] = result
-				table.insert(entries, { id = module.Name, name = result.name, difficulty = result.difficulty, width = result.width, height = result.height })
-			else
+			local ok, result = pcall(function() return validate(require(module), module.Name) end)
+			if not ok then
 				warn("Skipping invalid puzzle " .. module.Name .. ": " .. tostring(result))
+			elseif registry[result.collectionId].access == "Free" then
+				-- Only publish playable definitions until server-side grants are available.
+				byId[result.id] = result
+				table.insert(entries, {
+					id = result.id, collectionId = result.collectionId, name = result.name,
+					difficulty = result.difficulty, width = result.width, height = result.height,
+					competitiveEligible = result.competitiveEligible,
+				})
 			end
 		end
 	end
 	table.sort(entries, function(a, b)
-		if a.difficulty == b.difficulty then return a.name < b.name end
-		return ranks[a.difficulty] < ranks[b.difficulty]
+		if a.difficulty ~= b.difficulty then return ranks[a.difficulty] < ranks[b.difficulty] end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.id < b.id
 	end)
 end
+-- Group the supplied server list so unavailable and empty packs have no gallery page.
+function Catalog.collections(available)
+	local groups, byCollection = {}, {}
+	for _, entry in ipairs(available or entries) do
+		local id = entry.collectionId
+		local group = byCollection[id]
+		if not group then
+			group = { collection = registry[id], puzzles = {} }
+			byCollection[id] = group
+			table.insert(groups, group)
+		end
+		table.insert(group.puzzles, entry)
+	end
+	table.sort(groups, function(a, b)
+		local left, right = a.collection, b.collection
+		if left.order == right.order then return left.id < right.id end
+		return left.order < right.order
+	end)
+	return groups
+end
+
 Catalog.refresh()
 function Catalog.list() return entries end
 function Catalog.get(id) return byId[id] end

@@ -1,5 +1,6 @@
 -- Each character is a palette key. Dots are already-filled background tiles.
 return {
+	collectionId = "starter",
 	name = "Little Axolotl",
 	difficulty = "Easy",
 	size = 12,
