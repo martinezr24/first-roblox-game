@@ -1,3 +1,4 @@
+local Analytics = require(script.Parent.Parent.Infrastructure.Analytics)
 local Players = game:GetService("Players")
 local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig")).matchmaking
 local Parties = require(script.Parent.LobbyParties)
@@ -76,6 +77,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 			elseif parties.partners[player] and mode ~= "ClassicDuo" then
 				message = "Leave your Duo party before switching modes."
 			end
+			Analytics.step(player, 2)
 			send(player, "queueOpen", self:snapshot(player, message))
 		end
 	end
@@ -120,7 +122,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 					local paired = mode == "ClassicDuo" and parties.partners[members[1]] == members[2]
 					if not host:start(mode, members, nil, paired) then break end
 					for _, player in ipairs(members) do
-						queue:remove(player)
+						queue:remove(player, true)
 						access[player] = if paired then "ClassicDuo" else nil
 						send(player, "matchFound", mode)
 					end
@@ -138,7 +140,11 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		if actionTimes[action] and now - actionTimes[action] < 0.2 then return end
 		actionTimes[action] = now
 		local partner = parties.partners[player]
-		if action == "quickPlay" then
+		if action == "browseFriends" and available(player) and access[player] == "ClassicDuo" then
+			Analytics.step(player, 3)
+			Analytics.event(player, "FriendRosterOpened", "ClassicDuo")
+			return
+		elseif action == "quickPlay" then
 			self:open(player, "ClassicDuo")
 			return
 		elseif action == "partyLeave" and partner and idle(player) then
@@ -171,6 +177,8 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 			end
 			if recipient and available(recipient) and parties:invite(player, recipient, access[player], now) then
 				access[recipient] = access[player]
+				Analytics.event(player, "InvitationSent", access[player])
+				Analytics.step(recipient, 2)
 				send(recipient, "queueOpen", self:snapshot(recipient))
 				notify(player, "Invitation sent to " .. recipient.DisplayName .. ".")
 			else
@@ -182,6 +190,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 				parties:remove(player)
 				if action == "partyAccept" and now < invite.expiresAt and available(invite.sender) and available(invite.recipient) then
 					if queue:add(invite.mode, {invite.sender, invite.recipient}, now) then
+						Analytics.event(invite.sender, "InvitationAccepted", invite.mode)
 						if invite.mode == "ClassicDuo" then parties:pair(invite.sender, invite.recipient) end
 						access[invite.sender], access[invite.recipient] = invite.mode, invite.mode
 						notify(invite.sender, invite.recipient.DisplayName .. " accepted your invitation.")

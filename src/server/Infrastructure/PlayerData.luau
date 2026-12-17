@@ -1,7 +1,9 @@
+local Analytics = require(script.Parent.Analytics)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local settings = require(script.Parent.PlaceConfig)
 local Profile = require(script.Parent.ProgressProfile)
+local Catalog = require(game:GetService("ReplicatedStorage").Shared.PuzzleCatalog)
 local PlayerData = {}
 
 local studio = RunService:IsStudio()
@@ -39,11 +41,21 @@ local function save(key, batch)
 	return updated
 end
 
+function PlayerData.pending(player)
+	local state = states[player.UserId]
+	if state then
+		for _, item in ipairs(state.pending) do
+			if not item.funnelStep then return true end
+		end
+	end
+	return false
+end
+
 local function publish(state)
 	local player = state.player
 	if not player or player.Parent ~= Players then return end
 	local status = if state.failed then "retrying" elseif not state.profile then "loading"
-		elseif #state.pending > 0 then "saving" else "ready"
+		elseif PlayerData.pending(player) then "saving" else "ready"
 	local completed = {}
 	if state.profile then
 		for id, record in pairs(state.profile.puzzles) do
@@ -82,14 +94,24 @@ local function run(state)
 		end
 		state.failed = not ok
 		if ok then
-			for index = #batch, 1, -1 do
-				local saved = batch[index]
+			for _, saved in ipairs(batch) do
+				if saved.funnelStep then
+					state.queuedSteps[saved.funnelStep] = nil
+					if result.alphaReceipts and result.alphaReceipts[tostring(saved.funnelStep)] == saved.receipt then
+						Analytics.funnel(state.player, saved.funnelStep)
+					end
+					continue
+				end
 				if saved.dismissTutorial then continue end
+				local first = result.puzzles[saved.puzzleId].discoveryToken == saved.token
+				Analytics.event(state.player, if first then "ArtworkAdded" else "ArtworkRepeated", saved.mode, 1, saved.puzzleId)
+				if result.puzzles[saved.puzzleId].collectionFinishToken == saved.token then
+					Analytics.event(state.player, "CollectionCompleted", saved.mode, 1, saved.puzzleId)
+				end
 				state.lastSave = {
 					sessionId = saved.sessionId, roundId = saved.roundId,
 					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
 				}
-				break
 			end
 			state.profile = result
 			for _ = 1, #batch do table.remove(state.pending, 1) end
@@ -122,7 +144,7 @@ local function join(player)
 	local userId = player.UserId
 	local state = states[userId]
 	if not state then
-		state = { userId = userId, key = "user_" .. userId, pending = {} }
+		state = { queuedSteps = {}, userId = userId, key = "user_" .. userId, pending = {} }
 		states[userId] = state
 	end
 	state.player = player
@@ -132,6 +154,20 @@ end
 
 function PlayerData.start(event)
 	remote = event
+	Analytics.bind(function(player, step)
+		local state = states[player.UserId]
+		if not state or state.player ~= player or state.queuedSteps[step] then return end
+		local profile = state.profile
+		if profile then
+			if not profile.alphaStep and next(profile.puzzles) then return end
+			local expected = (profile.alphaStep or 0) + 1
+			while state.queuedSteps[expected] do expected += 1 end
+			if step ~= expected then return end
+		end
+		state.queuedSteps[step] = true
+		table.insert(state.pending, {funnelStep = step, receipt = game:GetService("HttpService"):GenerateGUID(false), timestamp = os.time()})
+		schedule(state)
+	end)
 	Players.PlayerAdded:Connect(join)
 	Players.PlayerRemoving:Connect(function(player)
 		local state = states[player.UserId]
@@ -187,11 +223,6 @@ function PlayerData.sync(player)
 	if state and state.player == player then publish(state) end
 end
 
-function PlayerData.pending(player)
-	local state = states[player.UserId]
-	return state ~= nil and #state.pending > 0
-end
-
 -- This one-way preference shares the retry worker and cannot grant artwork.
 function PlayerData.dismissTutorial(player)
 	local state = states[player.UserId]
@@ -201,6 +232,7 @@ function PlayerData.dismissTutorial(player)
 	table.insert(state.pending, { dismissTutorial = true, timestamp = os.time() })
 	schedule(state)
 	publish(state)
+	return true
 end
 
 function PlayerData.complete(session, puzzleId, seconds)
@@ -208,14 +240,24 @@ function PlayerData.complete(session, puzzleId, seconds)
 	if session.mode ~= "Solo" and session.mode ~= "ClassicDuo" then return end
 	local timestamp = os.time()
 	local token = session.id .. ":" .. session.roundId
+	local collection = {}
+	for _, entry in ipairs(Catalog.list()) do
+		if entry.collectionId == Catalog.get(puzzleId).collectionId then table.insert(collection, entry.id) end
+	end
 	for index, player in ipairs(session.players) do
 		local state = states[player.UserId]
 		if not state or state.player ~= player or player.Parent ~= Players then continue end
+		if state.profile and state.profile.receipts[token] then continue end
+		local queued = false
+		for _, pending in ipairs(state.pending) do
+			if pending.token == token then queued = true break end
+		end
+		if queued then continue end
 		local partner = session.players[3 - index]
 		table.insert(state.pending, {
 			sessionId = session.id, roundId = session.roundId,
 			token = token, timestamp = timestamp, puzzleId = puzzleId, mode = session.mode,
-			seconds = seconds, partnerId = partner and partner.UserId,
+			collection = collection, seconds = seconds, partnerId = partner and partner.UserId,
 		})
 		schedule(state)
 		publish(state)

@@ -36,6 +36,14 @@ function Profile.merge(value, batch, now)
 		if timestamp >= cutoff then profile.receipts[token] = timestamp end
 	end
 	for _, result in ipairs(batch) do
+		if result.funnelStep then
+			if (profile.alphaStep or not next(profile.puzzles)) and result.funnelStep == (profile.alphaStep or 0) + 1 then
+				profile.alphaStep = result.funnelStep
+				profile.alphaReceipts = table.clone(profile.alphaReceipts or {})
+				profile.alphaReceipts[tostring(result.funnelStep)] = result.receipt
+			end
+			continue
+		end
 		if result.dismissTutorial then
 			profile.tutorialDismissed = true
 			continue
@@ -57,6 +65,13 @@ function Profile.merge(value, batch, now)
 		local best = record.bestSeconds[result.mode]
 		record.bestSeconds[result.mode] = math.min(best or math.huge, result.seconds)
 		profile.puzzles[result.puzzleId] = record
+		if not old and result.collection then
+			local full = true
+			for _, id in ipairs(result.collection) do
+				if not profile.puzzles[id] then full = false break end
+			end
+			if full then record.collectionFinishToken = result.token end
+		end
 	end
 	return profile
 end

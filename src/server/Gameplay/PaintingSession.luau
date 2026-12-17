@@ -1,3 +1,4 @@
+local Analytics = require(script.Parent.Parent.Infrastructure.Analytics)
 -- All mutable puzzle state and outbound messages belong to one arena.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -67,6 +68,13 @@ function PaintingSession.new(config, origin, members, event)
 		end
 	end
 	local function resetReady() for _, seat in ipairs(seats) do seat.ready = false end end
+	local finishedBefore = false
+	local function roundEvent(name, seconds)
+		for _, member in ipairs(members) do Analytics.event(member, name, self.mode, seconds, puzzleId) end
+	end
+	local function abandon()
+		if self.phase == "playing" then roundEvent("PuzzleAbandoned", workspace:GetServerTimeNow() - startedAt) end
+	end
 	local function startRound(idValue)
 		local definition = Catalog.get(idValue)
 		if not definition then return end
@@ -81,6 +89,13 @@ function PaintingSession.new(config, origin, members, event)
 		end
 		startedAt = workspace:GetServerTimeNow()
 		self.phase = "playing"
+		for _, member in ipairs(members) do
+			Analytics.step(member, 5)
+			Analytics.step(member, 9)
+		end
+		roundEvent("PuzzleStarted")
+		if finishedBefore then roundEvent("RematchStarted") end
+		finishedBefore = false
 		self:broadcast()
 	end
 	function self:begin()
@@ -90,7 +105,10 @@ function PaintingSession.new(config, origin, members, event)
 		local slot = seatFor(player)
 		if not slot then return end
 		if action == "dismissTutorial" and self.phase == "playing" then
-			PlayerData.dismissTutorial(player)
+			if PlayerData.dismissTutorial(player) then
+				local completed = value == "completed" and (contributions[player.UserId] or 0) > 0
+				Analytics.event(player, if completed then "TutorialCompleted" else "TutorialSkipped", self.mode)
+			end
 			return
 		end
 		if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" and action ~= "soloStart" then return end
@@ -102,6 +120,7 @@ function PaintingSession.new(config, origin, members, event)
 		if self.phase == "choose" and solo and action == "soloStart" and type(value) == "string" then
 			startRound(value)
 		elseif self.phase == "choose" and not solo and action == "vote" and type(value) == "string" and (value == MYSTERY or Catalog.get(value)) then
+			Analytics.step(player, 5)
 			if seats[slot].vote ~= value then seats[slot].vote = value resetReady() end
 			self:broadcast()
 		elseif self.phase == "choose" and not solo and action == "ready" and type(value) == "boolean" then
@@ -122,6 +141,7 @@ function PaintingSession.new(config, origin, members, event)
 			seats[slot].selected = value
 			self:broadcast()
 		elseif (self.phase == "complete" or self.phase == "playing") and action == "choose" then
+			abandon()
 			self.phase = "choose"
 			resetReady()
 			self:broadcast()
@@ -149,6 +169,7 @@ function PaintingSession.new(config, origin, members, event)
 				local row, column, exhausted = board:paint(tile, index, key)
 				if row then
 					local userId = seat.player.UserId
+					if not contributions[userId] then Analytics.step(seat.player, 6) end
 					contributions[userId] = (contributions[userId] or 0) + 1
 					if exhausted then
 						for slot, teammate in ipairs(seats) do
@@ -158,6 +179,9 @@ function PaintingSession.new(config, origin, members, event)
 					if board.state:isComplete() then
 						completionTime = math.max(0, workspace:GetServerTimeNow() - startedAt)
 						self.phase = "complete"
+						finishedBefore = true
+						roundEvent("PuzzleCompleted", completionTime)
+						for _, member in ipairs(members) do Analytics.step(member, 7) end
 						PlayerData.complete(self, puzzleId, completionTime)
 					end
 					for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column) end
@@ -167,7 +191,10 @@ function PaintingSession.new(config, origin, members, event)
 			end
 		end
 	end
-	function self:destroy() world:destroy() end
+	function self:destroy()
+		abandon()
+		world:destroy()
+	end
 	return self
 end
 return PaintingSession

@@ -275,6 +275,7 @@ function Menu.mount(playerGui, send)
 		elseif friends then
 			inviteRobloxFriends()
 		else
+			send("browseFriends")
 			friends = true
 			render()
 		end

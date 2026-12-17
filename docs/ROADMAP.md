@@ -14,7 +14,7 @@ Baseline is the local Rojo working tree, including in-progress changes. “Imple
 | Lobby | Four-destination layout implemented in source. Central spawn faces the pink Duo path. Solo and Battle flank the plaza, with the museum to the south and the fountain in the southwest garden. All four destinations have proximity prompts. | Verify spawn sightlines, prompt access, and path readability in Studio and on a phone. |
 | Battle | Implemented local 2v2, same puzzle on adjacent team boards, shared palettes, opponent progress, countdown, timeout, forfeits, and rematch in Gameplay/BattleSession. MatchConfig and BattleSession use Easy/Medium eligibility. | Maintain current play. Random selection per match falls short of a shared public rotation. Schedule eligibility and rotation work in P1. |
 | Infrastructure | Partial. The two project files share gameplay and puzzle modules. LocalLauncher isolates sessions. ReservedLauncher, MatchHandoff, and Arena.server implement ephemeral roster admission. PlaceConfig defaults to Local and zero place IDs. | Preserve local preview and reserved routing. A handoff admits known players. A global queue and durable player profiles are separate work. |
-| Touch and alpha readiness | Partial. The gallery scrolls, the HUD handles touch layouts, and thumbnails merge same-color runs. README contains Studio multiplayer and emulator scenarios. | Low-end performance, ease of pairing, and replay appeal need real-device and player evidence. No gameplay analytics or closed-alpha findings were found in the repo. |
+| Touch and alpha readiness | Partial. The gallery scrolls, the HUD handles touch layouts, and thumbnails merge same-color runs. README contains Studio multiplayer and emulator scenarios. | Low-end performance, ease of pairing, and replay appeal need real-device and player evidence. Server analytics and the closed-alpha protocol are implemented. Device and player findings are pending. |
 | Access and language | Free, Premium, and Earnable metadata exists. The playable catalog currently includes only Free definitions. Spanish localization and personal grants are pending. | Introduce server-side access checks per roster before offering restricted packs. Keep IDs independent of translated names. |
 
 ## Prioritized milestones
@@ -67,3 +67,5 @@ All ten existing puzzles use `starter`. The three empty themes are provisionally
 | Other entry points | Open the standalone arena in two-client Studio preview. Verify the default selection and ready-up. Use four clients in the lobby for a Battle smoke test and check both teams receive identical eligible art. No reserved teleport or live purchase is needed for this milestone. |
 
 The next review gate is a first-time pair reaching a shared canvas, finding their finished art and painting together again without coaching.
+
+P0.4 instrumentation and review criteria are in [Analytics](ANALYTICS.md) and the [closed alpha playtest plan](PLAYTEST_PLAN.md).

@@ -107,16 +107,16 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 	skip.Visible = false
 	local moved, dismissed = false, false
 	local paintedAtPick
-	local function dismissTips()
+	local function dismissTips(reason)
 		if not skip.Visible then return end
 		dismissed = true
 		skip.Visible = false
 		message.Size, message.TextScaled = UDim2.new(1, -28, 0, 18), false
 		title.Text = if current.mode == "Solo" then "SOLO STUDIO" else "DUO MOSAIC"
 		message.Text = "Walk over tiles matching your selected color."
-		onAction("dismissTutorial")
+		onAction("dismissTutorial", reason)
 	end
-	skip.Activated:Connect(dismissTips)
+	skip.Activated:Connect(function() dismissTips("skipped") end)
 	local function updateTips()
 		local active = current and current.phase == "playing" and current.seat ~= 0
 			and (current.mode == "Solo" or current.mode == "ClassicDuo")
@@ -138,7 +138,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings)
 			title.Text = "2 / 3   PICK A COLOR"
 			message.Text = "Pick a color below."
 		elseif painted > paintedAtPick then
-			dismissTips()
+			dismissTips("completed")
 		else
 			title.Text = "3 / 3   PAINT"
 			message.Text = "Walk on " .. current.selected .. " tiles to paint."

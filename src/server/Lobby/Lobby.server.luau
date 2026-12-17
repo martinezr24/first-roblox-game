@@ -1,3 +1,4 @@
+local Analytics = require(script.Parent.Parent.Infrastructure.Analytics)
 -- Lobby composition and session routing. Membership is assigned by the server.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -62,6 +63,7 @@ local function restoreParty(player, origin)
 end
 
 local function onPlayer(player)
+	Analytics.step(player, 1)
 	local origin = player:GetJoinData()
 	if reserved and origin.SourceGameId == game.GameId and origin.SourcePlaceId == settings.ArenaPlaceId then
 		task.spawn(restoreParty, player, origin)
@@ -129,6 +131,8 @@ Island.museumPrompt.Triggered:Connect(function(player)
 		return
 	end
 	if reserved then PlayerData.refresh(player) end
+	Analytics.event(player, "MuseumOpened")
+	Analytics.step(player, 8)
 	event:FireClient(player, "museum")
 end)
 local function openSolo(player)
@@ -138,6 +142,7 @@ local function openSolo(player)
 	elseif matchmaking:canOpenSolo(player) then
 		local menu = { puzzleId = settings.InitialPuzzleId }
 		soloMenus[player] = menu
+		Analytics.enter(player, "Solo")
 		event:FireClient(player, "state", soloState(menu))
 		matchmaking:refresh()
 	else
@@ -188,6 +193,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 			event:FireClient(player, "state", lobbyState())
 			matchmaking:refresh()
 		elseif action == "soloStart" and type(value) == "string" and Catalog.get(value) then
+			Analytics.step(player, 5)
 			if launcher:start("Solo", { player }, value) then
 				if reserved then
 					menu.busy, menu.puzzleId, menu.message = true, value, "Opening your studio…"
@@ -207,7 +213,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		openSolo(player)
 		return
 	end
-	if action == "quickPlay" or action == "partyReady" or action == "partyLeave"
+	if action == "browseFriends" or action == "quickPlay" or action == "partyReady" or action == "partyLeave"
 		or action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
 		or action == "partyAccept" or action == "partyDecline" then
 		matchmaking:action(player, action, value)

@@ -1,3 +1,4 @@
+local Analytics = require(script.Parent.Parent.Infrastructure.Analytics)
 -- A ticket contains the members who must be matched together.
 local LocalQueue = {}
 LocalQueue.__index = LocalQueue
@@ -15,7 +16,11 @@ function LocalQueue:add(mode, members, joinedAt)
 	end
 	local ticket = { mode = mode, members = members, joinedAt = joinedAt }
 	table.insert(self.tickets, ticket)
-	for _, player in ipairs(members) do self.byPlayer[player] = ticket end
+	for _, player in ipairs(members) do
+		self.byPlayer[player] = ticket
+		Analytics.enter(player, mode)
+		Analytics.event(player, "QueueEntered", mode)
+	end
 	return true
 end
 
@@ -23,11 +28,15 @@ function LocalQueue:get(player)
 	return self.byPlayer[player]
 end
 
-function LocalQueue:remove(player)
+function LocalQueue:remove(player, matched)
 	local ticket = self.byPlayer[player]
 	if not ticket then return nil end
 	table.remove(self.tickets, table.find(self.tickets, ticket))
-	for _, member in ipairs(ticket.members) do self.byPlayer[member] = nil end
+	for _, member in ipairs(ticket.members) do
+		self.byPlayer[member] = nil
+		Analytics.event(member, if matched then "QueueMatched" else "QueueCanceled", ticket.mode,
+			math.max(0, workspace:GetServerTimeNow() - ticket.joinedAt))
+	end
 	return ticket
 end
 
