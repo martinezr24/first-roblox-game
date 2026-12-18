@@ -3,6 +3,29 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local PuzzleState = require(Shared.PuzzleState)
 local ColorAssignment = require(script.Parent.ColorAssignment)
 local Board = {}
+local MOVEMENT_BURST = 10
+
+local function finitePosition(position)
+	return math.abs(position.X) < math.huge and math.abs(position.Y) < math.huge and math.abs(position.Z) < math.huge
+end
+
+-- Allow short replication bursts. Sustained movement above the server's expected
+-- walk speed must earn back its budget before that player can paint again.
+local function canPaintAt(samples, player, root, humanoid, now)
+	local position = root.Position
+	if not finitePosition(position) then return false end
+	local sample = samples[player]
+	if not sample or sample.root ~= root then
+		samples[player] = { root = root, position = position, time = now, budget = MOVEMENT_BURST }
+		return true
+	end
+	local delta = position - sample.position
+	local distance = Vector2.new(delta.X, delta.Z).Magnitude
+	local budget = math.min(MOVEMENT_BURST, sample.budget + (now - sample.time) * (humanoid.WalkSpeed + 4))
+	sample.position, sample.time = position, now
+	sample.budget = math.max(-MOVEMENT_BURST, budget - distance)
+	return sample.budget >= 0
+end
 
 function Board.new(world, puzzle, roundId, rule, seatCount)
 	local state = PuzzleState.new(puzzle)
@@ -23,6 +46,7 @@ function Board.new(world, puzzle, roundId, rule, seatCount)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { world.tiles }
+	local motion = {}
 	local self = { state = state, palettes = palettes, remaining = remaining }
 
 	function self:nextColor(slot)
@@ -40,7 +64,9 @@ function Board.new(world, puzzle, roundId, rule, seatCount)
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0 or humanoid.FloorMaterial == Enum.Material.Air then return nil end
+		if not root or not humanoid or humanoid.Health <= 0 then return nil end
+		if not canPaintAt(motion, player, root, humanoid, workspace:GetServerTimeNow())
+			or humanoid.FloorMaterial == Enum.Material.Air then return nil end
 		local hit = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), params)
 		return hit and hit.Instance
 	end

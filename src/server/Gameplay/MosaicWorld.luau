@@ -69,6 +69,7 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 				local x = (column - (puzzle.width + 1) / 2) * step
 				local z = (row - (puzzle.height + 1) / 2) * step
 				local tile = part(string.format("Tile_%02d_%02d", row, column), Vector3.new(step - 0.04, 0.4, step - 0.04), Vector3.new(x, TOP + 0.7, z), if key == "." then puzzle.background else Color3.fromRGB(250, 247, 243), tiles)
+				tile.CanTouch = false
 				tile:SetAttribute("Row", row)
 				tile:SetAttribute("Column", column)
 				tileMap[index] = tile

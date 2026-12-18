@@ -50,13 +50,13 @@ local function button(parent, text, position, size, color)
 	return result
 end
 
-function Menu.mount(playerGui, send)
+function Menu.mount(playerGui, send, onVisibilityChanged)
 	local gui = make("ScreenGui", { Name = "MosaicMatchmaking", ResetOnSpawn = false, DisplayOrder = 6 }, playerGui)
 	local panel = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.92, 0.92), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false, Active = true,
 	}, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(420, 280) }, panel)
+	make("UISizeConstraint", { MaxSize = Vector2.new(340, 280) }, panel)
 	round(panel, 18)
 	local header = make("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 0, 48), BackgroundColor3 = LILAC, BorderSizePixel = 0 }, panel)
 	round(header, 11)
@@ -88,6 +88,7 @@ function Menu.mount(playerGui, send)
 	local flashId, elapsed = 0, 0
 	local suggestedFriend, showSuggestion
 	local prompting = false
+	local wasOpen = false
 	local promptNumber = 0
 	local api = {}
 	function api:flash(message)
@@ -112,7 +113,7 @@ function Menu.mount(playerGui, send)
 		end
 		if not ok or not allowed then
 			prompting = false
-			api:flash("Roblox invites are unavailable. Pick someone in this lobby.")
+			api:flash("Roblox invites are unavailable. Try Join from your friend's Roblox profile.")
 			return
 		end
 		local shown = pcall(function()
@@ -148,13 +149,20 @@ function Menu.mount(playerGui, send)
 		detail.Text = if state.withFriend then "Queued together · " .. duration
 			elseif battle then "Finding a 2v2 match · " .. duration else "Finding a partner in this server · " .. duration
 	end
+	local function fitPanel()
+		local emptyRoster = friends and not state.joinedAt and not state.partner and not state.invite and #(state.roster or {}) == 0
+		local height = if emptyRoster then 170 elseif friends then 260 elseif gui.AbsoluteSize.Y < 500 then 224 else 280
+		panel.Size = UDim2.new(0.92, 0, 0, if gui.AbsoluteSize.Y > 0 then math.min(height, gui.AbsoluteSize.Y - 8) else height)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
 	local function layout()
 		local compact = panel.AbsoluteSize.Y < 268
 		local top = if compact and solo.Visible and not state.joinedAt then 62 else 104
 		detail.Visible = top == 104
 		if state.joinedAt then second.Visible = not (compact and solo.Visible) end
 		local browsing = friends and not state.joinedAt and not state.partner and not state.invite
-		if browsing and compact then
+		local duoNeedsHelp = state.mode ~= "MosaicBattle" and (#(state.roster or {}) == 0 or suggestedFriend ~= nil)
+		if browsing and compact and not duoNeedsHelp then
 			top = 62
 			detail.Visible = false
 		end
@@ -167,10 +175,14 @@ function Menu.mount(playerGui, send)
 	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	local function render()
 		panel.Visible = inLobby and opened
+		if panel.Visible ~= wasOpen then
+			wasOpen = panel.Visible
+			if onVisibilityChanged then onVisibilityChanged(wasOpen) end
+		end
 		chip.Visible = inLobby and not opened
 		local busy = state.joinedAt or state.invite or state.partner
 		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
-		chip.Size = UDim2.fromOffset(if busy then 244 else 174, 50)
+		chip.Size = UDim2.fromOffset(if busy then 218 else 130, 42)
 		chip.TextSize = if busy then 14 else 20
 		hide.Text = "Hide"
 		solo.Visible = false
@@ -180,6 +192,7 @@ function Menu.mount(playerGui, send)
 		first.Visible = true
 		if not inLobby then return end
 		local battle = state.mode == "MosaicBattle"
+		fitPanel()
 		local mode = Modes.enabled[state.mode or "ClassicDuo"]
 		title.Text = mode.displayName
 		if state.joinedAt then
@@ -205,9 +218,12 @@ function Menu.mount(playerGui, send)
 		elseif friends then
 			local candidates = state.roster or {}
 			detail.Text = if #candidates > 0 then "Invite someone in this lobby." else "Nobody is available to invite right now."
+			if #candidates == 0 and not battle then
+				detail.Text = "Only this lobby is listed. Use Join on your friend's Roblox profile to meet up."
+			end
 			hide.Text = if battle then "Hide" else "Back"
 			if suggestedFriend and not battle then
-				detail.Text = "Your friend is busy or in another server. Join their server to pair up."
+				detail.Text = "Friend missing? Try Join on their Roblox profile. If queued, cancel first."
 			end
 			first.Text = if battle then "Back" else "Invite Roblox friends"
 			second.Visible = false

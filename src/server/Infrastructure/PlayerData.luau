@@ -82,7 +82,11 @@ local function run(state)
 		if state.deadline and os.clock() >= state.deadline then break end
 		while state.pending[1] and state.pending[1].timestamp < os.time() - Profile.receiptLifetime do
 			local expired = table.remove(state.pending, 1)
-			warn("Expired pending completion", state.key, expired.token)
+			if expired.funnelStep then
+				state.queuedSteps[expired.funnelStep] = nil
+			else
+				warn("Expired pending progression", state.key, expired.token)
+			end
 		end
 		if state.profile and #state.pending == 0 then break end
 		local batch = if state.profile then table.clone(state.pending) else {}
@@ -123,7 +127,7 @@ local function run(state)
 			local retryAt = os.clock() + delay
 			repeat
 				task.wait(1)
-			until os.clock() >= retryAt or state.deadline
+			until os.clock() >= retryAt or (state.deadline and os.clock() >= state.deadline)
 			delay = math.min(delay * 2, 30)
 		end
 	end

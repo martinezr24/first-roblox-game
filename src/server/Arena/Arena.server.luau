@@ -11,9 +11,11 @@ local BattleSession = require(server.Gameplay.BattleSession)
 local random = Random.new()
 local settings = require(server.Infrastructure.PlaceConfig)
 local PlayerData = require(server.Infrastructure.PlayerData)
+local requests = require(server.Infrastructure.SessionRequests).new()
 local preview = RunService:IsStudio()
 local previewMode = settings.StudioArenaMode
-local legalDestination = settings.ArenaPlaceId == game.PlaceId and settings.LobbyPlaceId > 0
+local legalDestination = settings.Launcher == "Reserved" and settings.UniverseId == game.GameId
+	and settings.ArenaPlaceId == game.PlaceId and settings.LobbyPlaceId > 0
 	and settings.LobbyPlaceId ~= game.PlaceId and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 local Handoff, Transfer
 if not preview and legalDestination then
@@ -197,6 +199,7 @@ local function leaveBattle(player, voluntary)
 	return true
 end
 Players.PlayerRemoving:Connect(function(player)
+	requests:remove(player)
 	local wasAdmitted = admitted[player]
 	admitted[player], notices[player] = nil, nil
 	if leaveBattle(player, false) then return end
@@ -207,6 +210,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 event.OnServerEvent:Connect(function(player, action, value, sessionId)
+	if player.Parent ~= Players or not requests:allow(player, action, value, sessionId) then return end
 	local session = host:get(player)
 	if action == "sync" then
 		PlayerData.sync(player)

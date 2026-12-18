@@ -11,11 +11,14 @@ local LocalQueue = require(script.Parent.LocalQueue)
 local Matchmaking = require(script.Parent.Matchmaking)
 local settings = require(server.Infrastructure.PlaceConfig)
 local PlayerData = require(server.Infrastructure.PlayerData)
+local requests = require(server.Infrastructure.SessionRequests).new()
 assert(Catalog.get(settings.InitialPuzzleId), "Invalid initial puzzle")
+assert(settings.Launcher == "Local" or settings.Launcher == "Reserved", "Invalid launcher")
 local reserved = not RunService:IsStudio() and settings.Launcher == "Reserved"
 if reserved then
-	assert(settings.LobbyPlaceId == game.PlaceId and settings.ArenaPlaceId > 0
-		and settings.ArenaPlaceId ~= game.PlaceId, "Set the lobby and arena Place IDs")
+	assert(settings.UniverseId == game.GameId and settings.LobbyPlaceId == game.PlaceId
+		and settings.ArenaPlaceId > 0 and settings.ArenaPlaceId ~= game.PlaceId,
+		"Reserved lobby configuration does not match this Roblox experience and place")
 end
 local catalog = Catalog.list()
 local remotes = Instance.new("Folder")
@@ -43,23 +46,32 @@ local function placeCharacter(player, character)
 	end
 end
 -- Only a server-written roster can restore an invited Duo after a group return.
-local returning = {}
+local returning, returnKeyByPlayer = {}, {}
 local function restoreParty(player, origin)
 	local metadata = origin.TeleportData
 	local key = type(metadata) == "table" and metadata.partyReturn
 	if type(key) ~= "string" or #key > 64 or not key:match("^party%-%x[%x%-]+$") then return end
 	local handoff = require(server.Infrastructure.MatchHandoff)
 	local ok, record = pcall(handoff.read, key)
-	if not ok or not record or record.matchId ~= key or record.expiresAt <= os.time()
+	if not ok or type(record) ~= "table" or record.matchId ~= key
+		or type(record.expiresAt) ~= "number" or record.expiresAt <= os.time()
+		or type(record.userIds) ~= "table" or #record.userIds ~= 2
 		or not table.find(record.userIds, player.UserId) or player.Parent ~= Players then return end
 	local partner = returning[key]
+	if partner == player then return end
 	if partner then
-		returning[key] = nil
-		if partner ~= player then matchmaking:restorePair(player, partner) end
-	else
-		returning[key] = player
-		task.delay(60, function() returning[key] = nil end)
+		returning[key], returnKeyByPlayer[partner] = nil, nil
+		if partner.Parent == Players and table.find(record.userIds, partner.UserId) then
+			matchmaking:restorePair(player, partner)
+			return
+		end
 	end
+	returning[key], returnKeyByPlayer[player] = player, key
+	task.delay(60, function()
+		if returning[key] == player then
+			returning[key], returnKeyByPlayer[player] = nil, nil
+		end
+	end)
 end
 
 local function onPlayer(player)
@@ -95,9 +107,15 @@ local launcher = localHost
 if reserved then
 	launcher = require(script.Parent.ReservedLauncher).new(settings, function(player, config)
 		if config.mode == "Solo" then
-			local menu = { puzzleId = config.puzzleId, message = "The studio could not open. Try again." }
-			soloMenus[player] = menu
-			event:FireClient(player, "state", soloState(menu))
+			-- The reserved launcher has released its lock and fenced the old
+			-- admission. The existing lobby host can now run the same puzzle.
+			if localHost:start("Solo", { player }, config.puzzleId) then
+				soloMenus[player] = nil
+			else
+				local menu = { puzzleId = config.puzzleId, message = "Could not open your studio. Try Start painting again." }
+				soloMenus[player] = menu
+				event:FireClient(player, "state", soloState(menu))
+			end
 		else
 			matchmaking:open(player, config.mode, "The arena could not open. Join the queue to try again.")
 		end
@@ -107,7 +125,7 @@ end
 matchmaking = Matchmaking.new(LocalQueue.new(), launcher, function(player, kind, data)
 	event:FireClient(player, kind, data)
 end, function(player)
-	return soloMenus[player] == nil
+	return soloMenus[player] == nil and not localHost:get(player)
 end)
 
 local function canUsePrompt(player, prompt)
@@ -125,7 +143,7 @@ Island.battlePrompt.Triggered:Connect(function(player)
 	if canUsePrompt(player, Island.battlePrompt) then matchmaking:open(player, "MosaicBattle") end
 end)
 Island.museumPrompt.Triggered:Connect(function(player)
-	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or soloMenus[player] then return end
+	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] then return end
 	if not matchmaking:canVisitMuseum(player) then
 		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Finish your invitation or queue before visiting the museum."))
 		return
@@ -136,7 +154,7 @@ Island.museumPrompt.Triggered:Connect(function(player)
 	event:FireClient(player, "museum")
 end)
 local function openSolo(player)
-	if launcher:get(player) then return end
+	if launcher:get(player) or localHost:get(player) then return end
 	if soloMenus[player] then
 		event:FireClient(player, "state", soloState(soloMenus[player]))
 	elseif matchmaking:canOpenSolo(player) then
@@ -158,6 +176,9 @@ Players.PlayerAdded:Connect(function(player)
 	matchmaking:refresh()
 end)
 Players.PlayerRemoving:Connect(function(player)
+	requests:remove(player)
+	local key = returnKeyByPlayer[player]
+	if key then returning[key], returnKeyByPlayer[player] = nil, nil end
 	soloMenus[player] = nil
 	matchmaking:remove(player)
 	if reserved then launcher:remove(player) end
@@ -168,6 +189,7 @@ end)
 for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
 
 event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
+	if player.Parent ~= Players or not requests:allow(player, action, value, clientSessionId) then return end
 	local session = localHost:get(player)
 	if action == "sync" then
 		PlayerData.sync(player)

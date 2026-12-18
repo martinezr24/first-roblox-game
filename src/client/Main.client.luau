@@ -8,8 +8,17 @@ local MosaicHUD = require(script.Parent:WaitForChild("Modules"):WaitForChild("Mo
 local MosaicEffects = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicEffects"))
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
 local MatchmakingMenu = require(script.Parent:WaitForChild("PlaceMenu"))
+local hud, pendingState, progress, mountingHud
+local museum, museumCatalog
+local menuOpen = false
+local function syncOverlay()
+	if hud then hud:setOverlayOpen(menuOpen or museum ~= nil) end
+end
 local matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
 	event:FireServer(action, value)
+end, function(open)
+	menuOpen = open
+	syncOverlay()
 end)
 local effects = MosaicEffects.new()
 local currentState, currentPuzzle, cameraTween
@@ -38,12 +47,11 @@ local function admireCanvas(puzzle)
 	})
 	cameraTween:Play()
 end
-local hud, pendingState, progress
-local museum, museumCatalog
 local function closeMuseum()
 	if museum then
 		museum:close()
 		museum = nil
+		syncOverlay()
 	end
 end
 local function bindBoard(data, definition)
@@ -58,10 +66,12 @@ local function bindBoard(data, definition)
 			if arena then board = arena:FindFirstChild("Board_" .. id) or arena:WaitForChild("Board_" .. id, 2) end
 			if board then break end
 		end
+		if board and currentState and currentState.sessionId == sessionId and currentState.roundId == id
+			and currentState.phase ~= "choose" and currentState.phase ~= "lobby" then
+			effects:bind(board, definition, key)
+			if currentState then effects:refreshHints(currentState, true) end
+		end
 		if loadingRound == key then loadingRound = nil end
-		if not board or not currentState or currentState.sessionId ~= sessionId or currentState.roundId ~= id or currentState.phase == "choose" or currentState.phase == "lobby" then return end
-		effects:bind(board, definition, key)
-		effects:refreshHints(currentState, true)
 	end)
 end
 player.CharacterAdded:Connect(function()
@@ -82,7 +92,7 @@ local function applyState(data)
 			revealId += 1
 			hud:setReveal(false)
 			restoreCamera()
-			if effects.boundRound then effects:clear() end
+			if effects.boundRound or loadingRound then effects:clear() end
 		elseif currentPuzzle then
 			bindBoard(data, currentPuzzle)
 			effects:refreshHints(data)
@@ -111,13 +121,15 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 		local Museum = require(script.Parent.Modules:WaitForChild("MosaicMuseum"))
 		if currentState.phase == "lobby" and not museum then
 			museum = Museum.open(player.PlayerGui, museumCatalog, progress, closeMuseum)
+			syncOverlay()
 		end
 	elseif kind == "queue" or kind == "queueOpen" then
 		if kind == "queueOpen" then closeMuseum() end
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
 		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" else "Partner found! Choose a puzzle together.")
-	elseif kind == "catalog" and not hud then
+	elseif kind == "catalog" and not hud and not mountingHud then
+		mountingHud = true
 		task.spawn(function()
 			local folder = shared:WaitForChild("Puzzles")
 			for _, entry in ipairs(data) do folder:WaitForChild(entry.id) end
@@ -131,6 +143,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			end)
 			if progress then hud:setProgress(progress) end
 			if pendingState then applyState(pendingState) pendingState = nil end
+			syncOverlay()
 		end)
 	elseif kind == "state" then
 		if data.phase ~= "lobby" then closeMuseum() end

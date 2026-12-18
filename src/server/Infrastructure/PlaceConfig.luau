@@ -1,8 +1,9 @@
 -- Server-only deployment settings. Studio always uses the local launcher.
 return table.freeze({
-	Launcher = "Local", -- Set to "Reserved" after publishing both places.
-	LobbyPlaceId = 0,
-	ArenaPlaceId = 0,
+	Launcher = "Reserved",
+	UniverseId = 10789368410,
+	LobbyPlaceId = 131678120846277,
+	ArenaPlaceId = 89464596905849,
 	InitialPuzzleId = "CozyCat",
 	StudioUseTestDataStore = false, -- Studio only. True uses a separate persistent test store.
 	StudioArenaMode = "ClassicDuo", -- Solo, ClassicDuo, or MosaicBattle.
