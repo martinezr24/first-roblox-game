@@ -51,6 +51,16 @@ function PlayerData.pending(player)
 	return false
 end
 
+function PlayerData.pendingCompletion(player)
+	local state = states[player.UserId]
+	if state then
+		for _, item in ipairs(state.pending) do
+			if item.token then return true end
+		end
+	end
+	return false
+end
+
 local function publish(state)
 	local player = state.player
 	if not player or player.Parent ~= Players then return end

@@ -2,6 +2,13 @@
 local registry = require(script.Parent:WaitForChild("CollectionRegistry"))
 local Catalog = {}
 local entries, byId = {}, {}
+local BLANK_COLOR = Color3.fromRGB(250, 247, 243)
+local MIN_BACKGROUND_DISTANCE = 0.22
+
+local function distinctBackground(background, other)
+	local r, g, b = background.R - other.R, background.G - other.G, background.B - other.B
+	return r * r + g * g + b * b >= MIN_BACKGROUND_DISTANCE * MIN_BACKGROUND_DISTANCE
+end
 
 local function validate(puzzle, id)
 	assert(type(puzzle) == "table", "definition must return a table")
@@ -15,12 +22,14 @@ local function validate(puzzle, id)
 	assert(type(width) == "number" and width % 1 == 0 and width >= 4 and width <= 32, "width must be an integer from 4 to 32")
 	assert(type(height) == "number" and height % 1 == 0 and height >= 4 and height <= 32, "height must be an integer from 4 to 32")
 	assert(typeof(puzzle.background) == "Color3", "background must be a Color3")
+	assert(distinctBackground(puzzle.background, BLANK_COLOR), "background blends with the unpainted tile color")
 	assert(type(puzzle.colors) == "table" and #puzzle.colors >= 2 and #puzzle.colors <= 8, "use 2–8 colors")
 	local keys, counts = {}, {}
 	for _, color in ipairs(puzzle.colors) do
 		assert(type(color) == "table" and type(color.key) == "string" and #color.key == 1 and string.match(color.key, "^[A-Z0-9]$"), "color keys must be one uppercase letter or digit")
 		assert(not keys[color.key], "duplicate color key " .. color.key)
 		assert(type(color.name) == "string" and #color.name > 0 and typeof(color.color) == "Color3", "each color needs a name and Color3")
+		assert(distinctBackground(puzzle.background, color.color), "background blends with paint color " .. color.name)
 		keys[color.key], counts[color.key] = true, 0
 	end
 	assert(type(puzzle.rows) == "table" and #puzzle.rows == height, "row count must match height")
@@ -35,6 +44,7 @@ local function validate(puzzle, id)
 	for key, count in pairs(counts) do assert(count > 0, "unused color " .. key) end
 	puzzle.id = id -- The case-sensitive ModuleScript name is the permanent puzzle ID.
 	puzzle.width, puzzle.height = width, height
+	puzzle.blankColor = BLANK_COLOR
 	return puzzle
 end
 

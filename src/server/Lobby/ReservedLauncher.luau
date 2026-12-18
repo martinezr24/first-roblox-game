@@ -55,7 +55,15 @@ function ReservedLauncher.new(settings, onFailure)
 				end)
 			end
 		end
-		task.defer(function()
+		local function launch()
+			for _, player in ipairs(members) do
+				if player.Parent ~= Players or pending[player] ~= config then
+					-- No admission record exists yet. Release the remaining members immediately.
+					fenced = true
+					for _, member in ipairs(members) do fail(member, "Partner left before launch") end
+					return
+				end
+			end
 			local ok, reason = pcall(Handoff.write, config)
 			local sendable = ok
 			for _, player in ipairs(members) do
@@ -65,7 +73,8 @@ function ReservedLauncher.new(settings, onFailure)
 			if not sendable then
 				for _, player in ipairs(members) do fail(player, tostring(reason or "Pair unavailable")) end
 			end
-		end)
+		end
+		task.defer(launch)
 		return true
 	end
 	return self

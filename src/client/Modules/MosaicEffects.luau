@@ -8,6 +8,33 @@ function Effects.new()
 	local sound = Instance.new("Sound")
 	sound.Name, sound.SoundId, sound.Volume = "MosaicPaint", "rbxasset://sounds/volume_slider.ogg", 0.12
 	sound.Parent = SoundService
+	local completionSound = Instance.new("Sound")
+	completionSound.Name, completionSound.SoundId, completionSound.Volume = "MosaicCompletion", sound.SoundId, 0.10
+	completionSound.Parent = SoundService
+	local readySound = Instance.new("Sound")
+	readySound.Name, readySound.SoundId, readySound.Volume = "MosaicGetReady", sound.SoundId, 0.09
+	readySound.Parent = SoundService
+	function self:countdownTick(second)
+		if not self.soundEnabled then return end
+		readySound.PlaybackSpeed = if second == 0 then 1.45 else 0.86 + (3 - second) * 0.12
+		readySound.TimePosition = 0
+		readySound:Play()
+	end
+	local completionKey
+	function self:complete(roundKey)
+		if completionKey == roundKey then return end
+		completionKey = roundKey
+		if not self.soundEnabled then return end
+		-- Reuse the bundled paint sound at ascending pitches for a gentle finish.
+		for index, pitch in ipairs({ 0.82, 1.04, 1.28 }) do
+			task.delay((index - 1) * 0.16, function()
+				if completionKey ~= roundKey or not self.soundEnabled then return end
+				completionSound.PlaybackSpeed = pitch
+				completionSound.TimePosition = 0
+				completionSound:Play()
+			end)
+		end
+	end
 	local random = Random.new()
 	local visuals = Instance.new("Folder")
 	visuals.Name, visuals.Parent = "LocalMosaicEffects", workspace
@@ -40,6 +67,8 @@ function Effects.new()
 		end)
 	end
 	function self:clear()
+		completionKey = nil
+		completionSound:Stop()
 		generation += 1
 		if labelConnection then labelConnection:Disconnect() labelConnection = nil end
 		if numbers then
@@ -60,7 +89,8 @@ function Effects.new()
 	function self:refreshHints(data, force)
 		local roundKey = tostring(data.sessionId) .. ":" .. tostring(data.roundId)
 		if not numbers or not puzzle or self.boundRound ~= roundKey then return end
-		local selected = if data.phase == "playing" and data.active and data.seat ~= 0 and not self.reduced then data.selected else ""
+		local previewing = data.mode ~= "MosaicBattle" and (data.phase == "preparing" or data.phase == "countdown")
+		local selected = if (data.phase == "playing" or previewing) and data.active and data.seat ~= 0 and not self.reduced then data.selected else ""
 		if not force and selected == self.selected and self.roundId == roundKey then return end
 		self.selected, self.roundId = selected, roundKey
 		for _, label in ipairs(numbers:GetChildren()) do

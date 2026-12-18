@@ -14,7 +14,7 @@ local validates = {
 	soloStart = shortId, vote = shortId, ready = boolean,
 	select = function(value) return type(value) == "string" and #value == 1 end,
 	dismissTutorial = function(value) return value == "completed" or value == "skipped" end,
-	choose = noValue, replay = noValue, leave = noValue, arenaReturn = noValue,
+	choose = noValue, replay = noValue, cancelNext = noValue, leave = noValue, arenaReturn = noValue,
 }
 
 function SessionRequests.new()

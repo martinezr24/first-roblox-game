@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Happy Flower", difficulty = "Medium", width = 20, height = 20,
-    background = Color3.fromRGB(231, 241, 235),
+    background = Color3.fromRGB(187, 180, 218),
     colors = {
         { key = "1", name = "Petal", color = Color3.fromRGB(244, 165, 184) },
         { key = "2", name = "Stem", color = Color3.fromRGB(112, 169, 122) },

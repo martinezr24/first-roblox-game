@@ -4,7 +4,7 @@ return {
 	name = "Little Axolotl",
 	difficulty = "Easy",
 	size = 12,
-	background = Color3.fromRGB(225, 241, 232),
+	background = Color3.fromRGB(147, 204, 182),
 	colors = {
 		{ key = "1", name = "Blush", color = Color3.fromRGB(255, 186, 199) },
 		{ key = "2", name = "Coral", color = Color3.fromRGB(232, 116, 145) },

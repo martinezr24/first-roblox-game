@@ -31,7 +31,7 @@ Unit of observation is a participant unless stated otherwise. Field 1 holds mode
 | QueueEntered | Ticket creation, once per member |
 | QueueMatched / QueueCanceled | Accepted host launch or ticket removal, respectively. Value is server wait in seconds. Cancellation includes a disconnect, affected partner, and switching from queue to Solo. |
 | InvitationSent / InvitationAccepted | Successful local invitation creation or acceptance into a ticket. Both count on the sender. Native prompt delivery and friendship are outside this measure. |
-| PuzzleStarted | Board constructed and painting begins |
+| PuzzleStarted | Preparation countdown has finished and painting begins |
 | RematchStarted | Board starts after a completed board in the same painting session. Includes replay and choosing another mosaic. |
 | PuzzleCompleted / PuzzleAbandoned | Final valid paint, or leaving an active board through selection or session teardown. Value is elapsed server seconds. Each Duo contributes two participant observations. |
 | ArtworkAdded / ArtworkRepeated | Profile acknowledges the completion. Discovery receipt identifies the first award for that puzzle. |

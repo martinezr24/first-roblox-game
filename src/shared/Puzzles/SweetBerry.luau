@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Sweet Berry", difficulty = "Easy", width = 12, height = 12,
-    background = Color3.fromRGB(248, 239, 224),
+    background = Color3.fromRGB(159, 190, 218),
     colors = {
         { key = "1", name = "Berry", color = Color3.fromRGB(229, 108, 124) },
         { key = "2", name = "Coral", color = Color3.fromRGB(204, 80, 105) },

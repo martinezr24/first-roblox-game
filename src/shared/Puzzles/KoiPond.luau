@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Koi Pond", difficulty = "Hard", width = 32, height = 32,
-    background = Color3.fromRGB(209, 231, 233),
+    background = Color3.fromRGB(140, 150, 216),
     colors = {
         { key = "1", name = "Pearl", color = Color3.fromRGB(249, 241, 221) },
         { key = "2", name = "Coral", color = Color3.fromRGB(232, 135, 113) },

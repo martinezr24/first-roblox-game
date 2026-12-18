@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Berry Cupcake", difficulty = "Medium", width = 20, height = 20,
-    background = Color3.fromRGB(239, 231, 244),
+    background = Color3.fromRGB(150, 190, 160),
     colors = {
         { key = "1", name = "Wrapper", color = Color3.fromRGB(186, 156, 200) },
         { key = "2", name = "Lilac", color = Color3.fromRGB(155, 130, 179) },

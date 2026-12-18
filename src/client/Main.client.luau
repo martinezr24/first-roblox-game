@@ -23,29 +23,57 @@ end)
 local effects = MosaicEffects.new()
 local currentState, currentPuzzle, cameraTween
 local admiring, seat, revealId, loadingRound = false, 0, 0, nil
+local function followCharacter(character, position)
+	if not character or character ~= player.Character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	if not humanoid or not root then
+		camera.CameraType = Enum.CameraType.Custom
+		return
+	end
+	local focus = (position or root.Position) + Vector3.new(0, 2, 0)
+	camera.CameraSubject = humanoid
+	camera.Focus = CFrame.new(focus)
+	camera.CFrame = CFrame.lookAt(focus - root.CFrame.LookVector * 12 + Vector3.new(0, 5, 0), focus)
+	camera.CameraType = Enum.CameraType.Custom
+end
 local function restoreCamera()
 	if cameraTween then cameraTween:Cancel() cameraTween = nil end
 	if admiring then
 		admiring = false
-		local camera = workspace.CurrentCamera
-		camera.CameraType = Enum.CameraType.Custom
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then camera.CameraSubject = humanoid end
+		followCharacter(player.Character)
 	end
 end
-local function admireCanvas(puzzle)
-	if admiring or not puzzle then return end
+local function admireCanvas(puzzle, refit)
+	if (admiring and not refit) or not puzzle or not currentState or currentState.phase ~= "complete"
+		or currentPuzzle ~= puzzle or seat == 0 then return end
 	local camera = workspace.CurrentCamera
+	if not camera then return end
 	local aspect = math.max(camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1), 0.2)
 	local step = 64 / math.max(puzzle.width, puzzle.height)
 	local distance = math.max(puzzle.height * step / 2 + 6, (puzzle.width * step / 2 + 6) / aspect) / math.tan(math.rad(camera.FieldOfView / 2))
 	local center = currentState.arenaOrigin + Vector3.new(0, 5.9, 0)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
+	local target = CFrame.lookAt(center + Vector3.new(0, distance, 0), center, Vector3.new(0, 0, -1))
+	if refit then
+		if cameraTween then cameraTween:Cancel() cameraTween = nil end
+		camera.CFrame = target
+		return
+	end
 	cameraTween = TweenService:Create(camera, TweenInfo.new(if effects.reduced then 0.5 else 2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-		CFrame = CFrame.lookAt(center + Vector3.new(0, distance, 0), center, Vector3.new(0, 0, -1)),
+		CFrame = target,
 	})
 	cameraTween:Play()
+end
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		if admiring and currentState and currentState.mode == "ClassicDuo" and currentState.phase == "complete" then
+			admireCanvas(currentPuzzle, true)
+		end
+	end)
 end
 local function closeMuseum()
 	if museum then
@@ -74,10 +102,16 @@ local function bindBoard(data, definition)
 		if loadingRound == key then loadingRound = nil end
 	end)
 end
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(character)
 	closeMuseum()
 	restoreCamera()
-	if currentState and currentState.phase == "complete" and seat ~= 0 then task.defer(admireCanvas, currentPuzzle) end
+	if not character:WaitForChild("HumanoidRootPart", 10) or not character:WaitForChild("Humanoid", 10)
+		or character ~= player.Character then return end
+	if currentState and currentState.phase == "complete" and seat ~= 0 then
+		admireCanvas(currentPuzzle, true)
+	else
+		followCharacter(character)
+	end
 end)
 local function applyState(data)
 		local previous = currentState
@@ -101,6 +135,7 @@ local function applyState(data)
 				local token = revealId
 				hud:setReveal(true)
 				admireCanvas(currentPuzzle)
+				if data.mode == "ClassicDuo" then effects:complete(tostring(data.sessionId) .. ":" .. tostring(data.roundId)) end
 				task.delay(if effects.reduced then 1.2 else 3.2, function()
 					if token == revealId and currentState and currentState.phase == "complete" then hud:setReveal(false) end
 				end)
@@ -113,7 +148,9 @@ local function applyState(data)
 		hud:update(data, currentPuzzle)
 	end
 event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
-	if kind == "progress" then
+	if kind == "cameraReset" then
+		if not admiring then followCharacter(player.Character, data) end
+	elseif kind == "progress" then
 		progress = data
 		if hud then hud:setProgress(data) end
 		if museum then museum:setProgress(data) end
@@ -127,7 +164,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 		if kind == "queueOpen" then closeMuseum() end
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
-		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" else "Partner found! Choose a puzzle together.")
+		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" elseif currentState and currentState.phase == "lobby" then "Partner found! Opening arena…" else "Partner found! Choose a puzzle together.")
 	elseif kind == "catalog" and not hud and not mountingHud then
 		mountingHud = true
 		task.spawn(function()
@@ -140,6 +177,8 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			end, function(soundEnabled, reduced)
 				effects.soundEnabled, effects.reduced = soundEnabled, reduced
 				if currentState then effects:refreshHints(currentState, true) end
+			end, function(second)
+				effects:countdownTick(second)
 			end)
 			if progress then hud:setProgress(progress) end
 			if pendingState then applyState(pendingState) pendingState = nil end

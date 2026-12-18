@@ -48,7 +48,22 @@ local function shoreline(parent)
 	end
 	local sea = Color3.fromRGB(104, 182, 216)
 	G.part(parent, "Ocean", Vector3.new(2000, 0.4, 1900), Vector3.new(180, 0, 0), sea)
-	G.disc(parent, "ShallowWater", Vector3.new(-1, 0.25, 1), 212, 190, 0.12, Color3.fromRGB(145, 214, 220))
+	local shallowCenter = Vector3.new(-1, 0.25, 1)
+	local shallowWidth, shallowDepth = 212, 190
+	G.disc(parent, "ShallowWater", shallowCenter, shallowWidth, shallowDepth, 0.12, Color3.fromRGB(145, 214, 220))
+	-- Follow the curved shallows so the beaches and sandbars remain accessible.
+	local border = G.group(parent, "InvisibleBoundary")
+	local segments = 32
+	local function boundaryPoint(index)
+		local angle = index * 2 * math.pi / segments
+		return shallowCenter + Vector3.new(math.cos(angle) * (shallowWidth / 2 - 2), 14, math.sin(angle) * (shallowDepth / 2 - 2))
+	end
+	for index = 0, segments - 1 do
+		local start, finish = boundaryPoint(index), boundaryPoint(index + 1)
+		local center = (start + finish) / 2
+		local wall = G.part(border, "InvisibleWall", Vector3.new(1, 30, (finish - start).Magnitude + 1), CFrame.lookAt(center, finish), C.sand, true)
+		wall.Transparency = 1
+	end
 	G.disc(parent, "FoamEdge", Vector3.new(-2, 0.42, 0), 192, 171, 0.16, Color3.fromRGB(219, 239, 224))
 	G.disc(parent, "MainBeach", Vector3.new(-2, 1.5, 0), 188, 165, 3, C.sand, true)
 	G.disc(parent, "EastSandbar", Vector3.new(69, 1.15, 21), 60, 41, 2.3, C.sand, true, 0.32)

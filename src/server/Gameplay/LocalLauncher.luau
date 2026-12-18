@@ -33,7 +33,7 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 		for index, player in ipairs(members) do
 			byPlayer[player] = session
 			if not session.spawnPlayer then
-				Character.move(player, session.world.spawnPosition + Vector3.new((index - (#members + 1) / 2) * 8, 0, 0))
+				Character.move(player, Character.seatPosition(session.world.spawnPosition, index, #members))
 			end
 		end
 		session:begin()

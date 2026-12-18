@@ -7,6 +7,7 @@ local Modes = require(Shared.ModeConfig)
 local server = script.Parent.Parent
 local MatchConfig = require(server.Gameplay.MatchConfig)
 local LocalLauncher = require(server.Gameplay.LocalLauncher)
+local Character = require(server.Gameplay.ArenaCharacter)
 local BattleSession = require(server.Gameplay.BattleSession)
 local random = Random.new()
 local settings = require(server.Infrastructure.PlaceConfig)
@@ -23,12 +24,29 @@ if not preview and legalDestination then
 	Transfer = require(server.Infrastructure.TeleportTransfer)
 end
 
-local stage = Instance.new("SpawnLocation")
-stage.Name = "ArenaArrival"
-stage.Size = Vector3.new(22, 1, 13)
-stage.Position = Vector3.new(0, 4.55, 43)
-stage.Color = Color3.fromRGB(207, 226, 204)
-stage.Anchored, stage.Neutral, stage.Parent = true, true, workspace
+local MosaicWorld = require(server.Gameplay.MosaicWorld)
+-- Build the actual painting island's geometry before waiting for the roster.
+-- The session will replace this shell at the same coordinates when it starts.
+local arrivalWorld = MosaicWorld.create(Vector3.zero, "Arrival")
+local arrivalPosition = arrivalWorld.spawnPosition
+local arenaSpawn = Instance.new("SpawnLocation")
+arenaSpawn.Name, arenaSpawn.Size = "PaintingIslandSpawn", Vector3.new(12, 0.2, 8)
+arenaSpawn.Position = arrivalPosition - Vector3.new(0, 3.8, 0)
+arenaSpawn.Anchored, arenaSpawn.Neutral, arenaSpawn.Duration = true, true, 0
+arenaSpawn.Transparency, arenaSpawn.CanCollide, arenaSpawn.CanTouch, arenaSpawn.CanQuery = 1, false, false, false
+arenaSpawn.Parent = workspace
+local stage, landingPosition
+
+local function openReturnGarden()
+	if not stage then stage, landingPosition = MosaicWorld.createLanding() end
+end
+
+local function removeArrivalWorld()
+	if arrivalWorld then
+		arrivalWorld:destroy()
+		arrivalWorld = nil
+	end
+end
 
 local remotes = Instance.new("Folder")
 remotes.Name = "MosaicRemotes"
@@ -38,7 +56,7 @@ PlayerData.start(event)
 local host = LocalLauncher.new(event, settings.InitialPuzzleId, 1, function() return Vector3.zero end)
 local config, active
 local booting, starting, closed = true, false, false
-local notices, admitted = {}, {}
+local notices, admitted, saveRetryGroup = {}, {}, {}
 
 local function sendStatus(player, message, buttonText)
 	local status = { phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "",
@@ -49,10 +67,19 @@ local function sendStatus(player, message, buttonText)
 end
 
 local function returnGroup(members, message)
+	for index = #members, 1, -1 do
+		if members[index].Parent ~= Players then table.remove(members, index) end
+	end
 	if #members == 0 then return end
-	for _, player in ipairs(members) do
-		LocalLauncher.move(player, Vector3.new(0, 9, 43))
+	openReturnGarden()
+	if not active then arenaSpawn.Enabled = false end
+	for index, player in ipairs(members) do
+		saveRetryGroup[player] = nil
+		player.RespawnLocation = stage
+		local position = Character.seatPosition(landingPosition, index, #members)
+		LocalLauncher.move(player, position)
 		sendStatus(player, message, if preview then "Start another preview" else nil)
+		event:FireClient(player, "cameraReset", position)
 	end
 	if preview then return end
 	-- Give a just-finished round time to reach the store before the lobby reads it.
@@ -64,6 +91,19 @@ local function returnGroup(members, message)
 		if members[index].Parent ~= Players then table.remove(members, index) end
 	end
 	if #members == 0 then return end
+	-- Keep a completed Duo's pending writes in the arena during a temporary
+	-- outage. Returning while writes are unacknowledged risks stale progress.
+	if config and config.mode == "ClassicDuo" then
+		for _, player in ipairs(members) do
+			if PlayerData.pendingCompletion(player) then
+				for _, member in ipairs(members) do
+					saveRetryGroup[member] = members
+					sendStatus(member, "Artwork is still saving. Try returning again in a moment.", "Retry return to lobby")
+				end
+				return
+			end
+		end
+	end
 	local function failed(player, reason)
 		warn("Arena return failed", player.UserId, reason)
 		sendStatus(player, "The lobby could not open. Try returning again.", "Return to plaza")
@@ -84,6 +124,7 @@ end
 local function finish(leaving, message)
 	if closed then return end
 	closed = true
+	removeArrivalWorld()
 	if active then
 		host:close(active)
 		active = nil
@@ -130,6 +171,13 @@ local function tryStart()
 		return
 	end
 	active = host:get(members[1])
+	removeArrivalWorld()
+	arenaSpawn.Enabled = true
+	for _, member in ipairs(members) do member.RespawnLocation = arenaSpawn end
+	if stage then
+		stage.Parent:Destroy()
+		stage, landingPosition = nil, nil
+	end
 	starting = false
 end
 
@@ -151,19 +199,29 @@ local function admit(player)
 		return
 	end
 	admitted[player] = true
-	player.RespawnLocation = stage
-	player.CharacterAdded:Connect(function(character)
-		if character:WaitForChild("HumanoidRootPart", 10) and player.Character == character then
+	player.RespawnLocation = arenaSpawn
+	local function positionArrival(character)
+		if character:WaitForChild("HumanoidRootPart", 10) and player.Character == character and admitted[player] then
 			local session = host:get(player)
 			if session and session.spawnPlayer then
 				session:spawnPlayer(player)
 			else
-				LocalLauncher.move(player, if session then session.world.spawnPosition else Vector3.new(0, 9, 43))
+				local returning = stage ~= nil and player.RespawnLocation == stage
+				local position = if session then session.world.spawnPosition elseif returning then landingPosition else arrivalPosition
+				-- The reserved roster already defines seats before both players arrive.
+				if not session and not preview and config and config.mode ~= "MosaicBattle" then
+					local index = table.find(config.userIds, player.UserId)
+					if index then position = Character.seatPosition(position, index, #config.userIds) end
+				end
+				LocalLauncher.move(player, position)
+				event:FireClient(player, "cameraReset", position)
 			end
 		end
-	end)
+	end
+	player.CharacterAdded:Connect(positionArrival)
+	local mode = if preview then previewMode else config.mode
+	if player.Character and mode ~= "MosaicBattle" then task.spawn(positionArrival, player.Character) end
 	if not closed then
-		local mode = if preview then previewMode else config.mode
 		sendStatus(player, if mode == "Solo" then "Opening your studio…" else "Waiting for players to arrive.")
 	end
 	tryStart()
@@ -188,7 +246,9 @@ local function leaveBattle(player, voluntary)
 	end
 	if voluntary then
 		if preview then
-			LocalLauncher.move(player, Vector3.new(0, 9, 43))
+			openReturnGarden()
+			player.RespawnLocation = stage
+			LocalLauncher.move(player, landingPosition)
 			sendStatus(player, if remaining then "Waiting for the other players to leave the preview." else "Battle preview ended.",
 				if remaining then nil else "Start another preview")
 		else
@@ -200,6 +260,7 @@ local function leaveBattle(player, voluntary)
 end
 Players.PlayerRemoving:Connect(function(player)
 	requests:remove(player)
+	saveRetryGroup[player] = nil
 	local wasAdmitted = admitted[player]
 	admitted[player], notices[player] = nil, nil
 	if leaveBattle(player, false) then return end
@@ -226,7 +287,8 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 			end
 			tryStart()
 		elseif not preview then
-			returnGroup({player}, "Returning to Mosaic Island…")
+			local group = saveRetryGroup[player]
+			returnGroup(if group then table.clone(group) else {player}, "Returning to Mosaic Island…")
 		end
 	elseif session and sessionId == session.id then
 		if action == "leave" then

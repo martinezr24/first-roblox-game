@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Bumble Bee", difficulty = "Medium", width = 20, height = 20,
-    background = Color3.fromRGB(224, 242, 228),
+    background = Color3.fromRGB(151, 183, 212),
     colors = {
         { key = "1", name = "Honey", color = Color3.fromRGB(247, 207, 112) },
         { key = "2", name = "Cocoa", color = Color3.fromRGB(106, 83, 79) },

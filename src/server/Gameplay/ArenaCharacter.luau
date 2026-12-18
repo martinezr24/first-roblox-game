@@ -1,5 +1,9 @@
 local Character = {}
 
+function Character.seatPosition(center, index, count)
+	return center + Vector3.new((index - (count + 1) / 2) * 8, 0, 0)
+end
+
 function Character.move(player, position)
 	local model = player.Character
 	local root = model and model:FindFirstChild("HumanoidRootPart")

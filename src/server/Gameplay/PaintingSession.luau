@@ -7,11 +7,13 @@ local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local Modes = require(shared:WaitForChild("ModeConfig"))
 local PlayerData = require(script.Parent.Parent.Infrastructure.PlayerData)
 local PaintBoard = require(script.Parent.PaintBoard)
+local Character = require(script.Parent.ArenaCharacter)
 local settings = require(script.Parent.Parent.Infrastructure.PlaceConfig)
 local MosaicWorld = require(script.Parent:WaitForChild("MosaicWorld"))
 local PaintingSession = {}
 local MYSTERY = "__DUO_MYSTERY__"
 local random = Random.new()
+local COUNTDOWN_SECONDS = 3
 local catalog = Catalog.list()
 assert(#catalog > 0 and not Catalog.get(MYSTERY), "Puzzle catalog is empty or uses the reserved mystery name")
 
@@ -29,8 +31,9 @@ function PaintingSession.new(config, origin, members, event)
 	self.world = world
 	local defaultId = config.puzzleId
 	local seats = {}
-	for _, player in ipairs(members) do
-		table.insert(seats, { player = player, vote = defaultId, ready = false, selected = "" })
+	for index, player in ipairs(members) do
+		local spawn = Character.seatPosition(world.spawnPosition, index, #members)
+		table.insert(seats, { player = player, spawn = spawn, vote = defaultId, ready = false, selected = "" })
 	end
 	local puzzleId, board
 	local contributions, lastAction = {}, {}
@@ -48,7 +51,6 @@ function PaintingSession.new(config, origin, members, event)
 		for _, member in ipairs(members) do
 			table.insert(scores, { name = member.DisplayName, count = contributions[member.UserId] or 0, userId = member.UserId })
 		end
-		table.sort(scores, function(a, b) if a.count == b.count then return a.userId < b.userId end return a.count > b.count end)
 		return {
 			sessionId = id, mode = self.mode, arenaName = world.instance.Name, arenaOrigin = origin,
 			phase = self.phase, puzzleId = puzzleId or "", roundId = self.roundId,
@@ -60,11 +62,55 @@ function PaintingSession.new(config, origin, members, event)
 			roundStartedAt = startedAt, completionTime = completionTime or 0, scores = scores,
 			yourVote = seats[slot].vote, partnerVote = partnerSeat and partnerSeat.vote or "",
 			yourReady = seats[slot].ready, partnerReady = partnerSeat and partnerSeat.ready or false,
+			yourNext = seats[slot].nextChoice or "", partnerNext = partnerSeat and partnerSeat.nextChoice or "",
 		}
 	end
 	function self:broadcast()
 		for _, player in ipairs(self.players) do
 			if player.Parent then event:FireClient(player, "state", self:snapshot(player)) end
+		end
+	end
+	local function releaseSeat(seat)
+		local root = seat.frozenRoot
+		if root and root.Parent then root.Anchored = seat.wasAnchored end
+		seat.frozenRoot, seat.wasAnchored = nil, nil
+	end
+	local function releaseAll()
+		for _, seat in ipairs(seats) do releaseSeat(seat) end
+	end
+	local function lockAtStart(seat)
+		local character = seat.player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not root or not humanoid or humanoid.Health <= 0 then
+			releaseSeat(seat)
+			return false, false
+		end
+		local changed = seat.frozenRoot ~= root
+		if changed then
+			releaseSeat(seat)
+			seat.frozenRoot, seat.wasAnchored = root, root.Anchored
+			root.Anchored = true
+			Character.move(seat.player, seat.spawn)
+			event:FireClient(seat.player, "cameraReset", seat.spawn)
+		else
+			root.Anchored = true
+		end
+		return true, changed
+	end
+	function self:spawnPlayer(player)
+		local slot = seatFor(player)
+		if not slot then return end
+		local seat = seats[slot]
+		if self.phase == "preparing" or self.phase == "countdown" then
+			local ready, changed = lockAtStart(seat)
+			if self.phase == "countdown" and (not ready or changed) then
+				self.phase, startedAt = "preparing", nil
+				self:broadcast()
+			end
+		else
+			Character.move(player, seat.spawn)
+			event:FireClient(player, "cameraReset", seat.spawn)
 		end
 	end
 	local function resetReady() for _, seat in ipairs(seats) do seat.ready = false end end
@@ -82,11 +128,19 @@ function PaintingSession.new(config, origin, members, event)
 		contributions, completionTime = {}, nil
 		self.roundId += 1
 		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
+		startedAt = nil
+		self.phase = "preparing"
 		for index, seat in ipairs(seats) do
 			seat.selected, seat.ready = board:nextColor(index), false
+			seat.nextChoice = nil
 			if solo then seat.vote = idValue end
-			seat.ignore = board:tileUnder(seat.player)
+			seat.ignore = nil
+			lockAtStart(seat)
 		end
+		self:broadcast()
+	end
+	local function beginPainting()
+		releaseAll()
 		startedAt = workspace:GetServerTimeNow()
 		self.phase = "playing"
 		for _, member in ipairs(members) do
@@ -99,7 +153,12 @@ function PaintingSession.new(config, origin, members, event)
 		self:broadcast()
 	end
 	function self:begin()
-		if solo then startRound(defaultId) else self:broadcast() end
+		if solo then
+			startRound(defaultId)
+		else
+			for _, seat in ipairs(seats) do self:spawnPlayer(seat.player) end
+			self:broadcast()
+		end
 	end
 	function self:action(player, action, value)
 		local slot = seatFor(player)
@@ -111,7 +170,7 @@ function PaintingSession.new(config, origin, members, event)
 			end
 			return
 		end
-		if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" and action ~= "soloStart" then return end
+		if action ~= "vote" and action ~= "ready" and action ~= "select" and action ~= "choose" and action ~= "replay" and action ~= "soloStart" and action ~= "cancelNext" then return end
 		local now = os.clock()
 		local times = lastAction[player] or {}
 		lastAction[player] = times
@@ -137,29 +196,67 @@ function PaintingSession.new(config, origin, members, event)
 				if choice == MYSTERY then choice = catalog[random:NextInteger(1, #catalog)].id end
 				startRound(choice)
 			else self:broadcast() end
-		elseif self.phase == "playing" and action == "select" and board:allows(slot, value) then
+		elseif (self.phase == "preparing" or self.phase == "countdown" or self.phase == "playing") and action == "select" and board:allows(slot, value) then
 			seats[slot].selected = value
 			self:broadcast()
-		elseif (self.phase == "complete" or self.phase == "playing") and action == "choose" then
+		elseif self.phase == "complete" and not solo and (action == "choose" or action == "replay" or action == "cancelNext") then
+			-- Each player can finish admiring the picture before opting into selection.
+			seats[slot].nextChoice = if action == "cancelNext" then nil else action
+			if seats[1].nextChoice and seats[2].nextChoice then
+				local replayTogether = seats[1].nextChoice == "replay" and seats[2].nextChoice == "replay"
+				self.phase = "choose"
+				resetReady()
+				for _, seat in ipairs(seats) do
+					seat.nextChoice = nil
+					if replayTogether then seat.vote = puzzleId end
+				end
+			end
+			self:broadcast()
+		elseif (self.phase == "complete" or self.phase == "playing" or self.phase == "preparing" or self.phase == "countdown") and action == "choose" then
 			abandon()
+			releaseAll()
 			self.phase = "choose"
 			resetReady()
 			self:broadcast()
-		elseif self.phase == "complete" and action == "replay" then
-			if solo then
-				startRound(puzzleId)
-			else
-				self.phase = "choose"
-				resetReady()
-				for _, seat in ipairs(seats) do seat.vote = puzzleId end
-				self:broadcast()
-			end
+		elseif self.phase == "complete" and solo and action == "replay" then
+			startRound(puzzleId)
 		end
 	end
 	function self:step(dt)
 		elapsed += dt
 		if elapsed < 0.05 then return end
 		elapsed = 0
+		if self.phase == "preparing" or self.phase == "countdown" then
+			local ready, changed = true, false
+			for _, seat in ipairs(seats) do
+				local valid, newRoot = lockAtStart(seat)
+				ready = ready and valid
+				changed = changed or newRoot
+			end
+			if not ready then
+				if self.phase == "countdown" then
+					self.phase, startedAt = "preparing", nil
+					self:broadcast()
+				end
+				return
+			end
+			if self.phase == "preparing" or changed then
+				startedAt = workspace:GetServerTimeNow() + COUNTDOWN_SECONDS
+				self.phase = "countdown"
+				self:broadcast()
+			elseif workspace:GetServerTimeNow() >= startedAt then
+				beginPainting()
+			end
+			return
+		end
+		for _, seat in ipairs(seats) do
+			local character = seat.player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and world:isOutside(root.Position) then
+				Character.move(seat.player, seat.spawn)
+				event:FireClient(seat.player, "cameraReset", seat.spawn)
+			end
+		end
 		if self.phase ~= "playing" then return end
 		for index, seat in ipairs(seats) do
 			local tile = board:tileUnder(seat.player)
@@ -193,6 +290,7 @@ function PaintingSession.new(config, origin, members, event)
 	end
 	function self:destroy()
 		abandon()
+		releaseAll()
 		world:destroy()
 	end
 	return self

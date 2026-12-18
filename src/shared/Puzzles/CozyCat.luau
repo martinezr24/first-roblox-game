@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Cozy Cat", difficulty = "Easy", width = 12, height = 12,
-    background = Color3.fromRGB(235, 239, 223),
+    background = Color3.fromRGB(165, 198, 185),
     colors = {
         { key = "1", name = "Cream", color = Color3.fromRGB(242, 207, 166) },
         { key = "2", name = "Peach", color = Color3.fromRGB(230, 176, 147) },

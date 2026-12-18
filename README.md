@@ -23,7 +23,9 @@ The default Rojo project is an alias for the lobby, so `rojo serve` still works.
 
 Open **Play** anywhere in the lobby. **Play with a Friend** lists available people in this server by display name and username. Tap a name to send a 30-second invitation. Acceptance queues the two players as one complete Classic Duo. They never need a third player to make a match. A full local host keeps the pair together until a slot opens. **Find a Partner** uses the same lobby's public queue. **Paint Solo** opens the existing Solo Studio gallery. A player waiting alone can choose **Leave queue and paint solo**.
 
-After the reveal, **Paint another together** reopens voting with the current partner. **Replay this puzzle** selects the previous picture for another round. Both partners still have to agree and ready up. **Return to plaza** returns the pair. Invited partners can browse the museum independently and use **Play with [name] → Paint together** when both are ready. Use **Leave party** to play independently. A random match ends at the plaza.
+Solo and Classic Duo launch directly from the lobby with the usual loading feedback. Each player has a fixed seat position at the canvas entrance. Every new board and replay returns them to that position, locks character movement, and starts a single three-second get-ready countdown once all characters are present. Players may select colors while locked. At Paint! the server restores movement and starts the elapsed clock. The countdown restarts if a character respawns before painting. Sound settings control the countdown tones. Studio uses the same board countdown.
+
+After the reveal, open **View results** to see the finished artwork, shared tile count, completion time and your collection progress. Each partner can choose **Play again** or **Replay puzzle** when ready, or cancel their choice. When both opt in, the same arena opens puzzle selection. If both request replay, the completed puzzle is preselected. Agree on a picture and ready up as before. **Return to lobby** returns the pair. Invited partners can browse the museum independently and use **Play with [name] → Paint together** when both are ready. Use **Leave party** to play independently. A random match ends at the plaza.
 
 ### Local social and onboarding tests
 
@@ -145,7 +147,7 @@ The server checks the last painted tile in `PaintingSession`, freezes elapsed se
 
 - Each user has one background worker. A successful uncached read of a missing key creates an empty in-memory profile. A failed read, unsupported schema, or invalid record keeps the player in retry status. The server queues finishes while the player continues painting and waits for a valid load before writing.
 - `ProgressProfile.merge` applies queued results to the latest value inside `UpdateAsync`. It preserves other fields, the earliest timestamp and partner, and each mode's minimum duration. A match ID plus round number identifies a finish. Receipts expire after 24 hours, and older queued results are rejected to prevent double counting. Each partner saves independently. [Roblox UpdateAsync](https://create.roblox.com/docs/reference/engine/classes/GlobalDataStore#UpdateAsync)
-- Retry delays grow from one to 30 seconds during play. The results panel and gallery show pending saves. A reserved arena waits up to six seconds for outstanding saves before returning players. For arrivals from the reserved arena, the lobby checks again after 8 and 32 seconds. Opening the museum in a reserved-launch lobby also requests a refresh, limited to one per five seconds. A stale read cannot replace a newer local save.
+- Retry delays grow from one to 30 seconds during play. The results panel and gallery show pending saves. A reserved arena waits up to six seconds for outstanding saves before returning players. In Classic Duo, if artwork remains unacknowledged, the pair receives a **Retry return to lobby** button and the existing worker continues saving. Retrying returns the remaining group after artwork is acknowledged. This protects against ordinary save delays while the arena remains alive. For arrivals from the reserved arena, the lobby checks again after 8 and 32 seconds. Opening the museum in a reserved-launch lobby also requests a refresh, limited to one per five seconds. A stale read cannot replace a newer local save.
 - Departing players get up to 25 seconds of background retries. Shutdown waits up to 25 seconds for outstanding work across users. Output reports failed and unconfirmed writes. A server crash or a prolonged outage can lose queued results. Confirmed records are never replaced by a cached profile on exit.
 
 ### Test progression across sessions
@@ -242,3 +244,19 @@ Use Studio's Move tool and Properties panel during Play to preview changes. To k
 - `src/client/`: responsive `PuzzleGallery.luau`, camera, local presentation and settings. Gallery cards are a view of catalog entries and definitions; their thumbnails merge adjacent same-color pixels into rectangles to limit UI objects.
 
 The paint sound uses Roblox's bundled `rbxasset://sounds/volume_slider.ogg`; sparkles use `rbxasset://textures/particles/sparkles_main.dds`. No third-party asset upload is required. If a target client does not provide a built-in resource, replace its path in `MosaicEffects.luau` with an asset you have permission to use and which the experience can access. Settings are local and reset when the client closes. Effects never decide whether a tile is painted.
+
+
+## Publish the closed alpha from Terminal
+
+Use the same existing universe and place IDs through Roblox Open Cloud. Create an API key in Creator Dashboard restricted to the Duo Mosaic experience with `universe-places:write` (the place publishing Write operation). Keep the key out of Git and chat. [API key management](https://create.roblox.com/docs/cloud/auth/api-keys) · [Place publishing API scope](https://create.roblox.com/docs/cloud/reference/scopes)
+
+From the repository root:
+
+```sh
+python3 scripts/publish_alpha.py
+python3 scripts/publish_alpha.py --publish
+```
+
+The first command only builds. The second rebuilds both places, publishes the arena first, then the lobby, and prints both new version numbers. It uses the existing place IDs and leaves audience settings unchanged. On macOS, copy the key using Roblox’s Copy Key To Clipboard button and run `python3 scripts/publish_alpha.py --save-key`. The script verifies the full clipboard value with Roblox, stores it in Keychain as `DuoMosaicAlphaPublish`, and checks that the saved value matches. Avoid the native `security -w` password prompt because it can truncate long keys. Future publishes read from Keychain automatically; the optional `ROBLOX_PUBLISH_API_KEY` environment variable takes precedence. Save any unsaved Studio edits and close active editing sessions for both places before publishing. Roblox can reject Open Cloud publishing while an editing session is active. If authentication fails, run `python3 scripts/publish_alpha.py --check-key` to verify the saved credential and its publishing scope with Roblox without uploading anything. A specific server-busy rejection gets one retry after two minutes. Other failed or unverified uploads stop the sequence. Verify both published versions before repeating a failed run. Restart outdated servers in Creator Dashboard if needed.
+
+Puzzle backgrounds are validated against the blank tile color and every palette entry. The Starter backgrounds have been adjusted to separate prefilled tiles from unpainted and finished art. Gallery and museum thumbnails use the same definitions.

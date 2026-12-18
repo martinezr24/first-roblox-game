@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Mountain Morning", difficulty = "Medium", width = 20, height = 20,
-    background = Color3.fromRGB(220, 236, 244),
+    background = Color3.fromRGB(194, 171, 205),
     colors = {
         { key = "1", name = "Sage", color = Color3.fromRGB(141, 184, 171) },
         { key = "2", name = "Blue", color = Color3.fromRGB(123, 163, 184) },

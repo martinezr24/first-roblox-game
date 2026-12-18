@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Sunset Lake", difficulty = "Hard", width = 32, height = 32,
-    background = Color3.fromRGB(247, 222, 209),
+    background = Color3.fromRGB(193, 146, 215),
     colors = {
         { key = "1", name = "Sun", color = Color3.fromRGB(252, 192, 128) },
         { key = "2", name = "Water", color = Color3.fromRGB(145, 182, 195) },

@@ -2,7 +2,7 @@
 return {
     collectionId = "starter",
     name = "Little Fox", difficulty = "Hard", width = 32, height = 32,
-    background = Color3.fromRGB(232, 239, 220),
+    background = Color3.fromRGB(155, 192, 193),
     colors = {
         { key = "1", name = "Apricot", color = Color3.fromRGB(232, 164, 115) },
         { key = "2", name = "Amber", color = Color3.fromRGB(208, 127, 91) },
