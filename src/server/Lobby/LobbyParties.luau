@@ -1,21 +1,25 @@
--- Same-server invitations. Both players must consent before a group is queued.
+-- Same-server invitations. Both players must consent before a party is formed.
 local Parties = {}
 Parties.__index = Parties
 local INVITE_SECONDS = 30
 
 function Parties.new()
-	return setmetatable({ pending = {}, partners = {}, nextId = 0 }, Parties)
+	return setmetatable({ pending = {}, partners = {}, leaders = {}, nextId = 0 }, Parties)
 end
 
 function Parties:pair(a, b)
 	if a == b or self.partners[a] or self.partners[b] or self.pending[a] or self.pending[b] then return false end
 	self.partners[a], self.partners[b] = b, a
+	self.leaders[a], self.leaders[b] = a, a
 	return true
 end
 
 function Parties:unpair(player)
 	local partner = self.partners[player]
-	if partner then self.partners[player], self.partners[partner] = nil, nil end
+	if partner then
+		self.partners[player], self.partners[partner] = nil, nil
+		self.leaders[player], self.leaders[partner] = nil, nil
+	end
 	return partner
 end
 

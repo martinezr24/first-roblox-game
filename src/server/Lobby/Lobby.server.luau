@@ -45,31 +45,52 @@ local function placeCharacter(player, character)
 		LocalLauncher.move(player, if session then session.world.spawnPosition else plazaPosition(player))
 	end
 end
--- Only a server-written roster can restore an invited Duo after a group return.
+-- Only a server-written, place-validated roster can restore a returning party.
 local returning, returnKeyByPlayer = {}, {}
-local function restoreParty(player, origin)
-	local metadata = origin.TeleportData
-	local key = type(metadata) == "table" and metadata.partyReturn
-	if type(key) ~= "string" or #key > 64 or not key:match("^party%-%x[%x%-]+$") then return end
+local function clearReturn(player, key)
+	if returnKeyByPlayer[player] ~= key then return end
+	returnKeyByPlayer[player] = nil
+	if returning[key] == player then returning[key] = nil end
+end
+local function showReturning(player)
+	if not returnKeyByPlayer[player] then return false end
+	event:FireClient(player, "queueOpen", { mode = "ClassicDuo", restoring = true })
+	return true
+end
+local function restoreParty(player, key)
 	local handoff = require(server.Infrastructure.MatchHandoff)
 	local ok, record = pcall(handoff.read, key)
-	if not ok or type(record) ~= "table" or record.matchId ~= key
+	if returnKeyByPlayer[player] ~= key or player.Parent ~= Players then return end
+	if not ok or type(record) ~= "table" or record.matchId ~= key or record.canceled
 		or type(record.expiresAt) ~= "number" or record.expiresAt <= os.time()
-		or type(record.userIds) ~= "table" or #record.userIds ~= 2
-		or not table.find(record.userIds, player.UserId) or player.Parent ~= Players then return end
-	local partner = returning[key]
-	if partner == player then return end
-	if partner then
-		returning[key], returnKeyByPlayer[partner] = nil, nil
-		if partner.Parent == Players and table.find(record.userIds, partner.UserId) then
-			matchmaking:restorePair(player, partner)
-			return
-		end
+		or type(record.userIds) ~= "table" or #record.userIds ~= 2 or record.userIds[1] == record.userIds[2]
+		or not table.find(record.userIds, player.UserId) then
+		clearReturn(player, key)
+		matchmaking:refresh()
+		return
 	end
-	returning[key], returnKeyByPlayer[player] = player, key
+	local partner = returning[key]
+	if partner and partner ~= player and partner.Parent == Players and returnKeyByPlayer[partner] == key
+		and table.find(record.userIds, partner.UserId) then
+		local claimed, replacement = pcall(handoff.claim, key, game.JobId)
+		if returnKeyByPlayer[player] ~= key or returnKeyByPlayer[partner] ~= key then return end
+		clearReturn(player, key)
+		clearReturn(partner, key)
+		if claimed and type(replacement) == "table" and replacement.jobId == game.JobId then
+			local leader = if record.userIds[1] == player.UserId then player else partner
+			matchmaking:restorePair(leader, if leader == player then partner else player)
+		else
+			matchmaking:refresh()
+		end
+		return
+	end
+	returning[key] = player
+	showReturning(player)
 	task.delay(60, function()
-		if returning[key] == player then
-			returning[key], returnKeyByPlayer[player] = nil, nil
+		if returnKeyByPlayer[player] == key then
+			clearReturn(player, key)
+			matchmaking:refresh()
+			if player.Parent == Players then matchmaking:open(player, "ClassicDuo", "Your partner has not returned. You can invite them again.") end
 		end
 	end)
 end
@@ -78,9 +99,33 @@ local function onPlayer(player)
 	Analytics.step(player, 1)
 	local origin = player:GetJoinData()
 	if reserved and origin.SourceGameId == game.GameId and origin.SourcePlaceId == settings.ArenaPlaceId then
-		task.spawn(restoreParty, player, origin)
+		local metadata = origin.TeleportData
+		local key = type(metadata) == "table" and metadata.partyReturn
+		if type(key) == "string" and #key <= 64 and key:match("^party%-%x[%x%-]+$") then
+			returnKeyByPlayer[player] = key
+			task.spawn(restoreParty, player, key)
+		end
 		task.delay(8, PlayerData.refresh, player)
 		task.delay(32, PlayerData.refresh, player)
+	end
+	if not returnKeyByPlayer[player] and (type(origin.LaunchData) ~= "string" or origin.LaunchData == "") then
+		-- Native invite launch data sometimes arrives after the first handshake.
+		task.spawn(function()
+			for _ = 1, 6 do
+				task.wait(1)
+				if player.Parent ~= Players or not matchmaking:canOpenSolo(player) then return end
+				local launchData = player:GetJoinData().LaunchData
+				if type(launchData) == "string" and launchData ~= "" then
+					local inviter = tonumber(launchData:match("^duo:(%d+)$") or "")
+					if inviter then
+						local snapshot = matchmaking:snapshot(player)
+						snapshot.suggestedFriend = inviter
+						event:FireClient(player, "queue", snapshot)
+					end
+					return
+				end
+			end
+		end)
 	end
 	player.CharacterAdded:Connect(function(character) placeCharacter(player, character) end)
 	if player.Character then task.spawn(placeCharacter, player, player.Character) end
@@ -117,7 +162,7 @@ if reserved then
 				event:FireClient(player, "state", soloState(menu))
 			end
 		else
-			matchmaking:open(player, config.mode, "The arena could not open. Join the queue to try again.")
+			matchmaking:open(player, config.mode, "The arena could not open. Try again.")
 		end
 		matchmaking:refresh()
 	end)
@@ -125,7 +170,7 @@ end
 matchmaking = Matchmaking.new(LocalQueue.new(), launcher, function(player, kind, data)
 	event:FireClient(player, kind, data)
 end, function(player)
-	return soloMenus[player] == nil and not localHost:get(player)
+	return soloMenus[player] == nil and not localHost:get(player) and not returnKeyByPlayer[player]
 end)
 
 local function canUsePrompt(player, prompt)
@@ -137,13 +182,14 @@ local function canUsePrompt(player, prompt)
 end
 
 Island.prompt.Triggered:Connect(function(player)
-	if canUsePrompt(player, Island.prompt) then matchmaking:open(player, "ClassicDuo") end
+	if canUsePrompt(player, Island.prompt) and not showReturning(player) then matchmaking:open(player, "ClassicDuo") end
 end)
 Island.battlePrompt.Triggered:Connect(function(player)
-	if canUsePrompt(player, Island.battlePrompt) then matchmaking:open(player, "MosaicBattle") end
+	if canUsePrompt(player, Island.battlePrompt) and not showReturning(player) then matchmaking:open(player, "MosaicBattle") end
 end)
 Island.museumPrompt.Triggered:Connect(function(player)
 	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] then return end
+	if showReturning(player) then return end
 	if not matchmaking:canVisitMuseum(player) then
 		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Finish your invitation or queue before visiting the museum."))
 		return
@@ -154,6 +200,7 @@ Island.museumPrompt.Triggered:Connect(function(player)
 	event:FireClient(player, "museum")
 end)
 local function openSolo(player)
+	if showReturning(player) then return end
 	if launcher:get(player) or localHost:get(player) then return end
 	if soloMenus[player] then
 		event:FireClient(player, "state", soloState(soloMenus[player]))
@@ -178,7 +225,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	requests:remove(player)
 	local key = returnKeyByPlayer[player]
-	if key then returning[key], returnKeyByPlayer[player] = nil, nil end
+	if key then clearReturn(player, key) end
 	soloMenus[player] = nil
 	matchmaking:remove(player)
 	if reserved then launcher:remove(player) end
@@ -197,7 +244,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		local menu = soloMenus[player]
 		event:FireClient(player, "state", if session then session:snapshot(player) elseif menu then soloState(menu) else lobbyState())
 		if not session and not menu then
-			local snapshot = matchmaking:snapshot(player)
+			local snapshot = if returnKeyByPlayer[player] then {mode = "ClassicDuo", restoring = true} else matchmaking:snapshot(player)
 			-- Native invite links can suggest a roster row, never authorize a party.
 			local launchData = player:GetJoinData().LaunchData
 			if type(launchData) == "string" then
@@ -205,6 +252,14 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 			end
 			event:FireClient(player, "queue", snapshot)
 		end
+		return
+	end
+	if returnKeyByPlayer[player] then
+		if action == "partyLeave" then
+			clearReturn(player, returnKeyByPlayer[player])
+			matchmaking:refresh()
+			matchmaking:open(player, "ClassicDuo")
+		elseif action == "quickPlay" then showReturning(player) end
 		return
 	end
 	local menu = soloMenus[player]
@@ -235,7 +290,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		openSolo(player)
 		return
 	end
-	if action == "browseFriends" or action == "quickPlay" or action == "partyReady" or action == "partyLeave"
+	if action == "browseFriends" or action == "quickPlay" or action == "partyPlay" or action == "partyLeave"
 		or action == "queueJoin" or action == "queueCancel" or action == "partyInvite"
 		or action == "partyAccept" or action == "partyDecline" then
 		matchmaking:action(player, action, value)
@@ -243,9 +298,12 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	end
 	if not session or clientSessionId ~= session.id then return end
 	if action == "leave" then
-		if localHost:departBattle(player) then
-			LocalLauncher.move(player, plazaPosition(player))
-			event:FireClient(player, "state", lobbyState("Welcome back to Mosaic Island."))
+		if session.mode == "MosaicBattle" then
+			for _, member in ipairs(localHost:partyGroup(player)) do
+				localHost:departBattle(member)
+				LocalLauncher.move(member, plazaPosition(member))
+				event:FireClient(member, "state", lobbyState("Welcome back to Mosaic Island."))
+			end
 		else
 			closeSession(session, nil, if session.mode == "Solo" then "Welcome back to Mosaic Island." else "Your pair returned to Mosaic Island.")
 		end

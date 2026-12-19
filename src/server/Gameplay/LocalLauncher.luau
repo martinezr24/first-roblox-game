@@ -28,7 +28,7 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 		local constructor = if config.mode == "MosaicBattle" then BattleSession else PaintingSession
 		local session = constructor.new(config, originForSlot(slot), members, event)
 		slots[slot], sessions[config.matchId] = session, session
-		session.slot = slot
+		session.slot, session.matchConfig = slot, config
 		for index, player in ipairs(members) do
 			byPlayer[player] = session
 			if not session.spawnPlayer then
@@ -38,8 +38,22 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 		session:begin()
 		return true
 	end
-	function self:start(mode, members, puzzleId)
-		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else initialPuzzle), members), members)
+	function self:start(mode, members, puzzleId, partyPairs)
+		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else initialPuzzle), members, partyPairs), members)
+	end
+	function self:partyGroup(player)
+		local session = byPlayer[player]
+		local pair = session and MatchConfig.partyFor(session.matchConfig, player.UserId)
+		if pair then
+			local group = {}
+			for _, id in ipairs(pair) do
+				for _, member in ipairs(session.players) do
+					if member.UserId == id and member.Parent == Players and byPlayer[member] == session then table.insert(group, member) end
+				end
+			end
+			return group
+		end
+		return {player}
 	end
 	function self:departBattle(player)
 		local session = byPlayer[player]

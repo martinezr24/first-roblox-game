@@ -6,7 +6,7 @@ local Matchmaking = {}
 
 function Matchmaking.new(queue, host, send, isLobbyAvailable)
 	local parties = Parties.new()
-	local access, lastAction, ready = {}, {}, {}
+	local access, lastAction = {}, {}
 	local self = {}
 	local function inLobby(player)
 		return player.Parent == Players and not host:get(player) and isLobbyAvailable(player)
@@ -24,7 +24,10 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		if available(a) and available(b) and parties:pair(a, b) then
 			access[a], access[b] = "ClassicDuo", "ClassicDuo"
 			self:refresh()
+			for _, member in ipairs({a, b}) do send(member, "queueOpen", self:snapshot(member)) end
+			return true
 		end
+		return false
 	end
 	function self:cancelSingleTicket(player, joinedAt)
 		local ticket = queue:get(player)
@@ -47,10 +50,16 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		local status = { roster = roster, message = message, mode = (ticket and ticket.mode) or (invite and invite.mode) or access[player] }
 		local partner = parties.partners[player]
 		if partner then
-			status.mode = "ClassicDuo"
+			local leader = parties.leaders[player]
+			local member = parties.partners[leader]
+			status.mode = status.mode or "ClassicDuo"
 			status.partner = partner.DisplayName
-			status.ready = ready[player] == true
-			status.partnerReady = ready[partner] == true
+			status.partyLeader = leader == player
+			status.partyMembers = {}
+			for _, person in ipairs({leader, member}) do
+				table.insert(status.partyMembers, { id = person.UserId, name = person.DisplayName,
+					leader = person == leader, ready = idle(person) })
+			end
 		end
 		if ticket then
 			status.joinedAt = ticket.joinedAt
@@ -75,8 +84,8 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		if inLobby(player) and Modes[mode] then
 			if available(player) then
 				access[player] = mode
-			elseif parties.partners[player] and mode ~= "ClassicDuo" then
-				message = "Leave your Duo party before switching modes."
+			elseif parties.partners[player] and not queue:get(player) then
+				access[player] = mode
 			end
 			Analytics.step(player, 2)
 			send(player, "queueOpen", self:snapshot(player, message))
@@ -86,7 +95,6 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		access[player], lastAction[player] = nil, nil
 		local partner = parties:unpair(player)
 		if partner then
-			ready[player], ready[partner] = nil, nil
 			notify(partner, "Your painting partner left.")
 		end
 		local ticket = queue:remove(player)
@@ -120,11 +128,16 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 					end
 				end
 				if valid then
-					local paired = mode == "ClassicDuo" and parties.partners[members[1]] == members[2]
-					if not host:start(mode, members, nil, paired) then break end
+					local pairs = {}
+					for _, player in ipairs(members) do
+						if parties.leaders[player] == player and table.find(members, parties.partners[player]) then
+							table.insert(pairs, {player.UserId, parties.partners[player].UserId})
+						end
+					end
+					if not host:start(mode, members, nil, if #pairs > 0 then pairs else nil) then break end
 					for _, player in ipairs(members) do
 						queue:remove(player, true)
-						access[player] = if paired then "ClassicDuo" else nil
+						access[player] = if parties.partners[player] then mode else nil
 						send(player, "matchFound", mode)
 					end
 					changed = true
@@ -148,18 +161,24 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		elseif action == "quickPlay" then
 			self:open(player, "ClassicDuo")
 			return
-		elseif action == "partyLeave" and partner and idle(player) then
+		elseif action == "partyLeave" and partner then
+			queue:remove(player)
 			parties:unpair(player)
-			ready[player], ready[partner] = nil, nil
 			notify(player, "You left the party.")
 			notify(partner, player.DisplayName .. " left your party.")
-		elseif action == "partyReady" and partner and idle(player) and idle(partner) and type(value) == "boolean" and ready[player] ~= value then
-			ready[player] = value
-			if ready[player] and ready[partner] then
-				ready[player], ready[partner] = nil, nil
-				queue:add("ClassicDuo", {player, partner}, now)
-			elseif value then
-				send(partner, "queueOpen", self:snapshot(partner))
+		elseif action == "partyPlay" and partner and parties.leaders[player] == player and idle(player) and idle(partner) and Modes[value] then
+			access[player], access[partner] = value, value
+			if value == "ClassicDuo" then
+				if host:start(value, {player, partner}, nil, {{player.UserId, partner.UserId}}) then
+					for _, member in ipairs({player, partner}) do
+						Analytics.enter(member, value)
+						send(member, "matchFound", value)
+					end
+				else
+					notify(player, "Studios are busy. Try again in a moment.")
+				end
+			elseif value == "MosaicBattle" then
+				queue:add(value, {player, partner}, now)
 			end
 		elseif action == "queueJoin" and access[player] and available(player) then
 			queue:add(access[player], {player}, now)
@@ -190,12 +209,10 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 			if invite and invite.id == value and (action == "partyDecline" or invite.recipient == player) then
 				parties:remove(player)
 				if action == "partyAccept" and now < invite.expiresAt and available(invite.sender) and available(invite.recipient) then
-					if queue:add(invite.mode, {invite.sender, invite.recipient}, now) then
+					if parties:pair(invite.sender, invite.recipient) then
 						Analytics.event(invite.sender, "InvitationAccepted", invite.mode)
-						if invite.mode == "ClassicDuo" then parties:pair(invite.sender, invite.recipient) end
 						access[invite.sender], access[invite.recipient] = invite.mode, invite.mode
-						notify(invite.sender, invite.recipient.DisplayName .. " accepted your invitation.")
-						notify(invite.recipient, "You joined " .. invite.sender.DisplayName .. ".")
+						for _, member in ipairs({invite.sender, invite.recipient}) do send(member, "queueOpen", self:snapshot(member)) end
 					end
 				elseif action == "partyDecline" then
 					local canceled = player == invite.sender

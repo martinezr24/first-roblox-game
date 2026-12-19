@@ -55,7 +55,7 @@ PlayerData.start(event)
 local host = LocalLauncher.new(event, settings.InitialPuzzleId, 1, function() return Vector3.zero end)
 local config, active
 local booting, starting, closed = true, false, false
-local notices, admitted, saveRetryGroup = {}, {}, {}
+local notices, admitted, saveRetryGroup, returnAttempts = {}, {}, {}, {}
 
 local function sendStatus(player, message, buttonText)
 	local status = { phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "",
@@ -65,7 +65,7 @@ local function sendStatus(player, message, buttonText)
 	event:FireClient(player, "state", status)
 end
 
-local function returnGroup(members, message)
+local function returnGroup(members, message, context)
 	for index = #members, 1, -1 do
 		if members[index].Parent ~= Players then table.remove(members, index) end
 	end
@@ -73,7 +73,7 @@ local function returnGroup(members, message)
 	openReturnGarden()
 	if not active then arenaSpawn.Enabled = false end
 	for index, player in ipairs(members) do
-		saveRetryGroup[player] = nil
+		saveRetryGroup[player], returnAttempts[player] = nil, nil
 		player.RespawnLocation = stage
 		local position = Character.seatPosition(landingPosition, index, #members)
 		LocalLauncher.move(player, position)
@@ -103,20 +103,63 @@ local function returnGroup(members, message)
 			end
 		end
 	end
-	local function failed(player, reason)
+	context = context or { failed = {} }
+	for _, player in ipairs(members) do context.failed[player] = nil end
+	local pair = config and MatchConfig.partyFor(config, members[1].UserId)
+	if not context.key and #members == 2 and pair and table.find(pair, members[2].UserId) then
+		context.key = "party-" .. HttpService:GenerateGUID(false)
+		context.pair = pair
+	end
+	local attemptedTarget = context.targetServerId
+	local function failed(player, reason, options)
 		warn("Arena return failed", player.UserId, reason)
-		sendStatus(player, "The lobby could not open. Try returning again.", "Return to plaza")
+		if player.Parent ~= Players then return end
+		-- Roblox supplies the actual destination instance for failed group
+		-- teleports. Retry into that lobby using the same trusted return key.
+		if attemptedTarget then
+			context.targetServerId = nil
+		elseif options and type(options.ServerInstanceId) == "string" and options.ServerInstanceId ~= "" then
+			context.targetServerId = options.ServerInstanceId
+		end
+		context.failed[player] = true
+		returnAttempts[player] = context
+		sendStatus(player, "The lobby could not open. Try returning again.", "Retry return to lobby")
 	end
-	local partyReturn
-	if #members == 2 and config and config.mode == "ClassicDuo" and config.paired then
-		local key = "party-" .. HttpService:GenerateGUID(false)
+	if context.key then
 		local ok = pcall(Handoff.write, {
-			matchId = key, userIds = config.userIds, expiresAt = os.time() + 90,
+			matchId = context.key, userIds = context.pair, expiresAt = os.time() + 90,
 		})
-		if ok then partyReturn = key end
+		if ok then
+			context.recordWritten = true
+		elseif not context.recordWritten then
+			-- A temporary store failure should not prevent players from leaving.
+			-- The group still travels together and can re-form in the lobby.
+			warn("Party return record unavailable; returning the group together")
+			context.key, context.pair = nil, nil
+		end
 	end
-	if not Transfer.send(settings.LobbyPlaceId, members, nil, failed, partyReturn) then
+	if not Transfer.send(settings.LobbyPlaceId, members, nil, failed, context.key, attemptedTarget) then
 		for _, player in ipairs(members) do failed(player, "Return unavailable") end
+	end
+end
+
+local function returnRoster(members, message)
+	if not config or config.mode ~= "MosaicBattle" then returnGroup(members, message) return end
+	local remaining = table.clone(members)
+	while #remaining > 0 do
+		local player = table.remove(remaining, 1)
+		local group = {player}
+		local pair = config and MatchConfig.partyFor(config, player.UserId)
+		if pair then
+			for index, other in ipairs(remaining) do
+				if table.find(pair, other.UserId) then
+					table.insert(group, table.remove(remaining, index))
+					break
+				end
+			end
+		end
+		-- Each party has its own return key and group teleport.
+		task.spawn(returnGroup, group, message)
 	end
 end
 
@@ -132,7 +175,7 @@ local function finish(leaving, message)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if player ~= leaving and admitted[player] then table.insert(members, player) end
 	end
-	returnGroup(members, message)
+	returnRoster(members, message)
 end
 
 local function tryStart()
@@ -230,38 +273,43 @@ Players.PlayerAdded:Connect(function(player)
 	if not booting then admit(player) end
 end)
 local function leaveBattle(player, voluntary)
-	if not host:departBattle(player) then return false end
+	local session = host:get(player)
+	if not session or session.mode ~= "MosaicBattle" then return false end
+	local group = if voluntary then host:partyGroup(player) else {player}
+	for _, member in ipairs(group) do host:departBattle(member) end
 	local remaining = false
-	for _, member in ipairs(active.players) do
-		if host:get(member) == active then remaining = true break end
+	for _, member in ipairs(session.players) do
+		if host:get(member) == session then remaining = true break end
 	end
 	if not remaining then
 		active, closed = nil, true
 		arenaSpawn.Enabled = false
 		if preview then
-			for member in pairs(admitted) do
-				sendStatus(member, "Battle preview ended.", "Start another preview")
-			end
+			for member in pairs(admitted) do sendStatus(member, "Battle preview ended.", "Start another preview") end
 		end
 	end
 	if voluntary then
 		if preview then
 			openReturnGarden()
-			player.RespawnLocation = stage
-			LocalLauncher.move(player, landingPosition)
-			sendStatus(player, if remaining then "Waiting for the other players to leave the preview." else "Battle preview ended.",
-				if remaining then nil else "Start another preview")
-			event:FireClient(player, "cameraReset", landingPosition)
+			for index, member in ipairs(group) do
+				member.RespawnLocation = stage
+				local position = Character.seatPosition(landingPosition, index, #group)
+				LocalLauncher.move(member, position)
+				sendStatus(member, if remaining then "Waiting for the other players to leave the preview." else "Battle preview ended.", if remaining then nil else "Start another preview")
+				event:FireClient(member, "cameraReset", position)
+			end
 		else
-			admitted[player] = nil
-			returnGroup({player}, "Returning to Mosaic Island…")
+			for _, member in ipairs(group) do admitted[member] = nil end
+			returnGroup(group, "Returning to Mosaic Island…")
 		end
 	end
 	return true
 end
 Players.PlayerRemoving:Connect(function(player)
 	requests:remove(player)
-	saveRetryGroup[player] = nil
+	local attempt = returnAttempts[player]
+	if attempt then attempt.failed[player] = nil end
+	saveRetryGroup[player], returnAttempts[player] = nil, nil
 	local wasAdmitted = admitted[player]
 	admitted[player], notices[player] = nil, nil
 	if leaveBattle(player, false) then return end
@@ -288,8 +336,17 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 			end
 			tryStart()
 		elseif not preview then
-			local group = saveRetryGroup[player]
-			returnGroup(if group then table.clone(group) else {player}, "Returning to Mosaic Island…")
+			local context = returnAttempts[player]
+			if context then
+				local group = {}
+				for member in pairs(context.failed) do
+					if member.Parent == Players and returnAttempts[member] == context then table.insert(group, member) end
+				end
+				returnGroup(group, "Returning to Mosaic Island…", context)
+			else
+				local group = saveRetryGroup[player]
+				returnGroup(if group then table.clone(group) else {player}, "Returning to Mosaic Island…")
+			end
 		end
 	elseif session and sessionId == session.id then
 		if action == "leave" then

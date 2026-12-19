@@ -4,10 +4,10 @@ local HttpService = game:GetService("HttpService")
 local Transfer = {}
 local pending = {}
 
-local function fail(player, token, reason)
+local function fail(player, token, reason, options)
 	if pending[player] ~= token then return end
 	pending[player] = nil
-	token.onFailure(player, reason)
+	token.onFailure(player, reason, options)
 end
 
 Players.PlayerRemoving:Connect(function(player)
@@ -19,11 +19,11 @@ TeleportService.TeleportInitFailed:Connect(function(player, _, message, placeId,
 	-- The nonce correlates Roblox failure callbacks only. Admission never reads TeleportData.
 	local metadata = options and options:GetTeleportData()
 	if token and token.placeId == placeId and type(metadata) == "table" and metadata.transferNonce == token.nonce then
-		fail(player, token, message)
+		fail(player, token, message, options)
 	end
 end)
 
-function Transfer.send(placeId, members, reservedId, onFailure, partyReturn)
+function Transfer.send(placeId, members, reservedId, onFailure, partyReturn, targetServerId)
 	if #members == 0 or type(placeId) ~= "number" or placeId <= 0 then return false end
 	local seen = {}
 	for _, player in ipairs(members) do
@@ -40,7 +40,8 @@ function Transfer.send(placeId, members, reservedId, onFailure, partyReturn)
 		if #travelers == 0 then return end
 		local ok, reason = pcall(function()
 			local options = Instance.new("TeleportOptions")
-			if reservedId then options.ReservedServerId = reservedId end
+			if reservedId then options.ReservedServerId = reservedId
+			elseif targetServerId then options.ServerInstanceId = targetServerId end
 			options:SetTeleportData({ transferNonce = token.nonce, partyReturn = partyReturn })
 			TeleportService:TeleportAsync(placeId, travelers, options)
 		end)

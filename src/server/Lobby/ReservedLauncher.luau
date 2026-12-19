@@ -13,13 +13,13 @@ function ReservedLauncher.new(settings, onFailure)
 	function self:get(player) return pending[player] end
 	function self:remove(player) pending[player] = nil end
 
-	function self:start(mode, members, puzzleId, paired)
-		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else settings.InitialPuzzleId), members)
+	function self:start(mode, members, puzzleId, partyPairs)
+		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else settings.InitialPuzzleId), members, if type(partyPairs) == "table" then partyPairs else nil)
 		if not MatchConfig.validate(config) then return false end
 		for _, player in ipairs(members) do
 			if player.Parent ~= Players or pending[player] then return false end
 		end
-		config.paired = paired == true
+		config.paired = partyPairs == true or (mode == "ClassicDuo" and config.partyPairs ~= nil and #config.partyPairs == 1)
 		config.lobbyPlaceId = settings.LobbyPlaceId
 		config.arenaPlaceId = settings.ArenaPlaceId
 		config.expiresAt = os.time() + 90

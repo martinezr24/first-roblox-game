@@ -30,7 +30,7 @@ Unit of observation is a participant unless stated otherwise. Field 1 holds mode
 | FriendRosterOpened | Available Classic Duo player chooses the friend roster |
 | QueueEntered | Ticket creation, once per member |
 | QueueMatched / QueueCanceled | Accepted host launch or ticket removal, respectively. Value is server wait in seconds. Cancellation includes a disconnect, affected partner, and switching from queue to Solo. |
-| InvitationSent / InvitationAccepted | Successful local invitation creation or acceptance into a ticket. Both count on the sender. Native prompt delivery and friendship are outside this measure. |
+| InvitationSent / InvitationAccepted | Successful local invitation creation or acceptance into a two-player party. Both count on the sender. Native prompt delivery and friendship are outside this measure. |
 | PuzzleStarted | Preparation countdown has finished and painting begins |
 | RematchStarted | Board starts after a completed board in the same painting session. Includes replay and choosing another mosaic. |
 | PuzzleCompleted / PuzzleAbandoned | Final valid paint, or leaving an active board through selection or session teardown. Value is elapsed server seconds. Each Duo contributes two participant observations. |
@@ -49,7 +49,7 @@ Use the same time window and mode for numerator and denominator. Report raw coun
 - Invitation acceptance = InvitationAccepted count divided by InvitationSent count. Immediate continuation = RematchStarted count divided by PuzzleCompleted count.
 - Museum reach = funnel step 8 divided by step 7. Artwork discovery share = ArtworkAdded divided by ArtworkAdded plus ArtworkRepeated. Read CollectionCompleted as a count. Tutorial skip share = skips divided by completed plus skipped dismissals.
 
-Open attempts spanning reporting windows affect ratios. QueueMatched measures launch acceptance, so check the downstream PuzzleStarted count for arrival failures. Server termination, disconnect before acknowledgement, stale profile reads during rapid transfers and Roblox delivery failures can lose observations. Analytics has no delivery retry after acknowledgement. Use progression and museum records for player support.
+Open attempts spanning reporting windows affect ratios. QueueMatched measures queue launch acceptance. Leader-started Classic Duo parties launch directly and do not enter the random queue metrics. Check downstream PuzzleStarted counts for arrival failures. Server termination, disconnect before acknowledgement, stale profile reads during rapid transfers and Roblox delivery failures can lose observations. Analytics has no delivery retry after acknowledgement. Use progression and museum records for player support.
 
 ## Studio verification
 

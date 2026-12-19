@@ -13,8 +13,9 @@ type QueueStatus = {
 	joinedAt: number?,
 	withFriend: boolean?,
 	partner: string?,
-	ready: boolean?,
-	partnerReady: boolean?,
+	partyLeader: boolean?,
+	partyMembers: { {id: number, name: string, leader: boolean, ready: boolean} }?,
+	restoring: boolean?,
 	suggestedFriend: number?,
 	invite: { id: number, incoming: boolean, name: string }?,
 	roster: { { id: number, name: string, username: string } }?,
@@ -67,6 +68,19 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 	local first = button(panel, "Find a Partner", UDim2.fromOffset(14, 104), UDim2.new(1, -28, 0, 50), MINT)
 	local second = button(panel, "Play with a Friend", UDim2.fromOffset(14, 161), UDim2.new(1, -28, 0, 44), LILAC)
 	local solo = button(panel, "Paint Solo", UDim2.fromOffset(14, 212), UDim2.new(1, -28, 0, 44), Color3.fromRGB(224, 237, 246))
+	local partyRows = make("Frame", { BackgroundTransparency = 1, Visible = false }, panel)
+	local memberRows = {}
+	for index, tint in ipairs({ MINT, LILAC }) do
+		local row = make("Frame", { BackgroundColor3 = tint, BorderSizePixel = 0 }, partyRows)
+		round(row, 9)
+		local name = label(row, "", UDim2.fromOffset(8, 2), UDim2.new(1, -16, 0, 21), 14, true)
+		name.TextXAlignment, name.TextScaled = Enum.TextXAlignment.Left, true
+		make("UITextSizeConstraint", { MaxTextSize = 14 }, name)
+		local role = label(row, "", UDim2.fromOffset(8, 22), UDim2.new(1, -16, 0, 18), 11)
+		role.TextXAlignment, role.TextScaled = Enum.TextXAlignment.Left, true
+		make("UITextSizeConstraint", { MaxTextSize = 11 }, role)
+		memberRows[index] = { row = row, name = name, role = role }
+	end
 	local roster = make("ScrollingFrame", {
 		Position = UDim2.fromOffset(14, 162), Size = UDim2.new(1, -28, 1, -174),
 		BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(),
@@ -146,17 +160,38 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		local duration = clockText()
 		local battle = state.mode == "MosaicBattle"
 		chip.Text = (if battle then "Battle queue · " else "Matchmaking · ") .. duration
+		if state.partyMembers and battle then title.Text = string.format("Your Party · %d/4 queued", state.queuedPlayers or 2) end
 		detail.Text = if battle then string.format("%d/4 players · %s%s", state.queuedPlayers or 1, if state.withFriend then "Queued together · " else "", duration)
 			elseif state.withFriend then "Queued together · " .. duration else "Finding a partner in this server · " .. duration
 	end
 	local function fitPanel()
 		local emptyRoster = friends and not state.joinedAt and not state.partner and not state.invite and #(state.roster or {}) == 0
-		local height = if emptyRoster then 170 elseif friends then 260 elseif gui.AbsoluteSize.Y < 500 then 224 else 280
+		local height = if state.partyMembers then 280 elseif state.restoring or emptyRoster then 170 elseif friends then 260 elseif gui.AbsoluteSize.Y < 500 then 224 else 280
 		panel.Size = UDim2.new(0.92, 0, 0, if gui.AbsoluteSize.Y > 0 then math.min(height, gui.AbsoluteSize.Y - 8) else height)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
 	local function layout()
 		local compact = panel.AbsoluteSize.Y < 268
+		if state.partyMembers then
+			local actionY = if panel.AbsoluteSize.Y < 216 then 110 else 120
+			detail.Visible = false
+			partyRows.Position, partyRows.Size = UDim2.fromOffset(14, 64), UDim2.new(1, -28, 0, if compact then 48 else 86)
+			for index, item in ipairs(memberRows) do
+				item.row.Position = if compact then UDim2.new((index - 1) / 2, if index == 1 then 0 else 4, 0, 0) else UDim2.fromOffset(0, (index - 1) * 44)
+				item.row.Size = if compact then UDim2.new(0.5, -4, 0, 44) else UDim2.new(1, 0, 0, 40)
+			end
+			if compact then
+				first.Position, first.Size = UDim2.fromOffset(14, actionY), UDim2.new(0.5, -18, 0, 44)
+				second.Position, second.Size = UDim2.new(0.5, 4, 0, actionY), UDim2.new(0.5, -18, 0, 44)
+				solo.Position, solo.Size = UDim2.fromOffset(14, actionY + 48), UDim2.new(1, -28, 0, 34)
+			else
+				first.Position, first.Size = UDim2.fromOffset(14, 154), UDim2.new(1, -28, 0, 38)
+				second.Position, second.Size = UDim2.fromOffset(14, 196), UDim2.new(1, -28, 0, 38)
+				solo.Position, solo.Size = UDim2.fromOffset(14, 238), UDim2.new(1, -28, 0, 34)
+			end
+			return
+		end
+		first.Size, second.Size, solo.Size = UDim2.new(1, -28, 0, 50), UDim2.new(1, -28, 0, 44), UDim2.new(1, -28, 0, 44)
 		local top = if compact and solo.Visible and not state.joinedAt then 62 else 104
 		detail.Visible = top == 104
 		if state.joinedAt then second.Visible = not (compact and solo.Visible) end
@@ -180,11 +215,15 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 			if onVisibilityChanged then onVisibilityChanged(wasOpen) end
 		end
 		chip.Visible = inLobby and not opened
-		local busy = state.joinedAt or state.invite or state.partner
+		local busy = state.joinedAt or state.invite or state.partner or state.restoring
 		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
 		chip.Size = UDim2.fromOffset(if busy then 218 else 130, 42)
 		chip.TextSize = if busy then 14 else 20
 		hide.Text = "Hide"
+		partyRows.Visible = state.partyMembers ~= nil
+		first.TextTransparency, second.TextTransparency = 0, 0
+		first.AutoButtonColor, second.AutoButtonColor = true, true
+		solo.BackgroundColor3 = Color3.fromRGB(224, 237, 246)
 		solo.Visible = false
 		first.TextSize = 15
 		roster.Visible = false
@@ -195,7 +234,29 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		fitPanel()
 		local mode = Modes.enabled[state.mode or "ClassicDuo"]
 		title.Text = mode.displayName
-		if state.joinedAt then
+		if state.restoring then
+			title.Text, detail.Text = "Your Party", "Waiting for your partner to return…"
+			first.Text, second.Visible = "Stop waiting", false
+			chip.Text = "Reuniting party"
+		elseif state.partyMembers then
+			title.Text = "Your Party · 2/2"
+			for index, member in ipairs(state.partyMembers) do
+				local item = memberRows[index]
+				item.name.Text = member.name .. (if member.id == player.UserId then " (You)" else "")
+				item.role.Text = (if member.leader then "Party leader" else "Party member") .. (if state.joinedAt then " · Queued" elseif member.ready then " · Ready" else " · Busy")
+			end
+			solo.Visible, solo.Text, solo.BackgroundColor3 = true, "Leave party", PAPER
+			if state.joinedAt then
+				first.Text, second.Text = "Cancel matchmaking", "Keep exploring"
+				updateClock()
+			else
+				first.Text, second.Text = "Play Classic Duo", "Play Mosaic Battle"
+				if not state.partyLeader or not state.partyMembers[1].ready or not state.partyMembers[2].ready then
+					first.TextTransparency, second.TextTransparency = 0.45, 0.45
+					first.AutoButtonColor, second.AutoButtonColor = false, false
+				end
+			end
+		elseif state.joinedAt then
 			first.Text, second.Text = "Cancel matchmaking", "Keep exploring"
 			solo.Visible = not battle and not state.withFriend
 			solo.Text = "Leave queue and paint solo"
@@ -209,23 +270,17 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 				detail.Text = "Waiting for " .. state.invite.name .. " to accept."
 				first.Text, second.Text = "Cancel invitation", "Keep exploring"
 			end
-		elseif state.partner then
-			detail.Text = if state.ready then "Waiting for " .. state.partner .. " to join you."
-				elseif state.partnerReady then state.partner .. " is ready to paint again."
-				else "In a party with " .. state.partner .. "."
-			first.Text = if state.ready then "Cancel readiness" else "Paint together"
-			second.Text = "Leave party"
 		elseif friends then
 			local candidates = state.roster or {}
 			detail.Text = if #candidates > 0 then "Invite someone in this lobby." else "Nobody is available to invite right now."
 			if #candidates == 0 and not battle then
 				detail.Text = "Only this lobby is listed. Use Join on your friend's Roblox profile to meet up."
 			end
-			hide.Text = if battle then "Hide" else "Back"
+			hide.Text = "Back"
 			if suggestedFriend and not battle then
 				detail.Text = "Friend missing? Try Join on their Roblox profile. If queued, cancel first."
 			end
-			first.Text = if battle then "Back" else "Invite Roblox friends"
+			first.Text = "Invite Roblox friends"
 			second.Visible = false
 			roster.Visible = true
 			if not opened then return end
@@ -278,13 +333,14 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		render()
 	end
 	first.Activated:Connect(function()
-		if state.joinedAt then send("queueCancel")
+		if state.restoring then send("partyLeave")
+		elseif state.joinedAt then send("queueCancel")
 		elseif state.invite then send(if state.invite.incoming then "partyAccept" else "partyDecline", state.invite.id)
-		elseif state.partner then send("partyReady", not state.ready)
+		elseif state.partyMembers then
+			if state.partyLeader then send("partyPlay", "ClassicDuo") end
 		elseif state.mode == "MosaicBattle" then
 			if friends then
-				friends = false
-				render()
+				inviteRobloxFriends()
 			else
 				send("queueJoin")
 			end
@@ -302,8 +358,8 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		elseif state.joinedAt or state.invite then
 			opened = false
 			render()
-		elseif state.partner then
-			send("partyLeave")
+		elseif state.partyMembers then
+			if state.partyLeader then send("partyPlay", "MosaicBattle") end
 		elseif state.mode == "MosaicBattle" then
 			friends = true
 			render()
@@ -311,9 +367,11 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 			send("queueJoin")
 		end
 	end)
-	solo.Activated:Connect(function() send("quickSolo", state.joinedAt) end)
+	solo.Activated:Connect(function()
+		if state.partyMembers then send("partyLeave") else send("quickSolo", state.joinedAt) end
+	end)
 	hide.Activated:Connect(function()
-		if friends and state.mode ~= "MosaicBattle" and not state.invite and not state.joinedAt and not state.partner then
+		if friends and not state.invite and not state.joinedAt and not state.partner then
 			friends = false
 		else
 			opened = false

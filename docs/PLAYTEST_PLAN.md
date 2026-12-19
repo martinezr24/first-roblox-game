@@ -11,7 +11,7 @@ After review and authorization, create a separate test experience. Publish Mosai
 | Scenario | Observe and verify |
 | --- | --- |
 | First minute | Ask a pair to make a picture together. Time spawn to first shared board and first individual tile. Note which Play option or island prompt they discover. |
-| Same-server friends | Decline, cancel, expire and accept invitations. Add a third queued player and confirm the invited pair enters together. Test native invitation arrival, including a different lobby, on two eligible live accounts. |
+| Same-server friends | Decline, cancel, expire and accept invitations. Add a third queued player, form a party and have the leader start Classic Duo directly. Confirm the third player stays queued. Test native invitation arrival, including a different lobby, on two eligible live accounts. |
 | Random partner | Queue, cancel, switch to Solo, then queue again. Disconnect while waiting and during painting. Check the survivor can play again, sessions stay separate, and abandoned work earns no artwork. |
 | First puzzle | Observe manual color choice and walking. Test Skip on a fresh profile. Have both players paint. Try default and Mystery votes, conflicting selections, readiness and replay. |
 | Collection loop | Finish separately in Solo and Duo. Check both museums, reveal text, first dates and per-mode records. Replay before visiting the museum, then visit and start again. Rejoin another server and verify saved records. |

@@ -10,7 +10,7 @@ local function userId(value) return finite(value) and value % 1 == 0 and value ~
 local validates = {
 	sync = noValue, quickPlay = noValue, quickSolo = function(value) return value == nil or finite(value) end,
 	browseFriends = noValue, queueJoin = noValue, queueCancel = noValue,
-	partyAccept = userId, partyDecline = userId, partyInvite = userId, partyLeave = noValue, partyReady = boolean,
+	partyAccept = userId, partyDecline = userId, partyInvite = userId, partyLeave = noValue, partyPlay = function(value) return value == "ClassicDuo" or value == "MosaicBattle" end,
 	soloStart = shortId, vote = shortId, ready = boolean,
 	select = function(value) return type(value) == "string" and #value == 1 end,
 	dismissTutorial = function(value) return value == "completed" or value == "skipped" end,
