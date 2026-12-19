@@ -55,6 +55,7 @@ function Matchmaking.new(queue, host, send, isLobbyAvailable)
 		if ticket then
 			status.joinedAt = ticket.joinedAt
 			status.withFriend = #ticket.members > 1
+			if ticket.mode == "MosaicBattle" then status.queuedPlayers = math.min(Modes[ticket.mode].requiredPlayers, queue:count(ticket.mode)) end
 		end
 		if invite then
 			local incoming = invite.recipient == player

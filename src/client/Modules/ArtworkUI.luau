@@ -20,7 +20,19 @@ end
 -- Draw same-color horizontal runs, merging identical runs vertically. This
 -- avoids allocating one UI instance per source pixel on large puzzles.
 local function thumbnail(parent, puzzle)
+	-- Gallery, results and museum all supply square preview slots. Fit the
+	-- original grid inside that slot so rectangular artwork retains square pixels.
 	parent.BackgroundColor3 = puzzle.background
+	if puzzle.width ~= puzzle.height then
+		parent.BackgroundColor3 = Color3.fromRGB(236, 237, 229)
+		local longest = math.max(puzzle.width, puzzle.height)
+		parent = make("Frame", {
+			Name = "FittedArtwork", AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(puzzle.width / longest, puzzle.height / longest),
+			BackgroundColor3 = puzzle.background, BorderSizePixel = 0,
+		}, parent)
+	end
 	local palette = {}
 	for _, color in ipairs(puzzle.colors) do palette[color.key] = color.color end
 	local active, rectangles = {}, {}

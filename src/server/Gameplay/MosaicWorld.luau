@@ -64,7 +64,7 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 		return makePart(name, size, position + origin, color, parent)
 	end
 	part("Garden", if battleTeam then Vector3.new(80, 4, 106) else Vector3.new(120, 4, 120), Vector3.new(0, TOP - 2, 0), Color3.fromRGB(198, 220, 195), world)
-	part("CanvasFrame", Vector3.new(CANVAS + 3, 0.5, CANVAS + 3), Vector3.new(0, TOP + 0.25, 0), if battleTeam == 1 then Color3.fromRGB(224, 153, 159) elseif battleTeam == 2 then Color3.fromRGB(137, 187, 219) else Color3.fromRGB(192, 169, 149), world)
+	local canvasFrame = part("CanvasFrame", Vector3.new(CANVAS + 3, 0.5, CANVAS + 3), Vector3.new(0, TOP + 0.25, 0), if battleTeam == 1 then Color3.fromRGB(224, 153, 159) elseif battleTeam == 2 then Color3.fromRGB(137, 187, 219) else Color3.fromRGB(192, 169, 149), world)
 	for _, x in ipairs(if battleTeam then { if battleTeam == 1 then -37 else 37 } else {-49, 49}) do
 		for _, z in ipairs({-47, 0, 47}) do
 			part("TreeTrunk", Vector3.new(2, 6, 2), Vector3.new(x, TOP + 3, z), Color3.fromRGB(177, 143, 122), world)
@@ -101,6 +101,7 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 		tiles.Name, tiles.Parent = "Tiles", board
 		local step = CANVAS / math.max(puzzle.width, puzzle.height)
 		local boardWidth, boardHeight = step * puzzle.width, step * puzzle.height
+		canvasFrame.Size = Vector3.new(boardWidth + 3, 0.5, boardHeight + 3)
 		-- Top-face SurfaceGuis map their horizontal axis along local -Z. Rotate
 		-- and swap the plane dimensions so columns run +X and rows run +Z.
 		local labelsPart = part("NumberLayer", Vector3.new(boardHeight, 0.05, boardWidth), Vector3.new(0, TOP + 0.92, 0), Color3.new(1, 1, 1), board)

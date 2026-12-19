@@ -11,7 +11,7 @@ function MatchConfig.validate(config)
 	local puzzle = Catalog.get(config.puzzleId)
 	if not mode or not puzzle or type(config.userIds) ~= "table"
 		or #config.userIds ~= mode.requiredPlayers then return false end
-	if config.mode == "MosaicBattle" and puzzle.difficulty ~= "Easy" and puzzle.difficulty ~= "Medium" then return false end
+	if config.mode == "MosaicBattle" and not Catalog.battleEligible(config.puzzleId) then return false end
 	local seen = {}
 	for index, id in pairs(config.userIds) do
 		if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > mode.requiredPlayers

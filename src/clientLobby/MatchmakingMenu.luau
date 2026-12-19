@@ -146,8 +146,8 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		local duration = clockText()
 		local battle = state.mode == "MosaicBattle"
 		chip.Text = (if battle then "Battle queue · " else "Matchmaking · ") .. duration
-		detail.Text = if state.withFriend then "Queued together · " .. duration
-			elseif battle then "Finding a 2v2 match · " .. duration else "Finding a partner in this server · " .. duration
+		detail.Text = if battle then string.format("%d/4 players · %s%s", state.queuedPlayers or 1, if state.withFriend then "Queued together · " else "", duration)
+			elseif state.withFriend then "Queued together · " .. duration else "Finding a partner in this server · " .. duration
 	end
 	local function fitPanel()
 		local emptyRoster = friends and not state.joinedAt and not state.partner and not state.invite and #(state.roster or {}) == 0

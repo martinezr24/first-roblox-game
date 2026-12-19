@@ -12,21 +12,24 @@ local MODE = "MosaicBattle"
 local COUNTDOWN = 3
 local ARRIVAL_LIMIT = 25
 local WALK_SPEED = 16
+local ROTATION_SECONDS = 3600
 local teamSize = Modes.enabled[MODE].playersPerTeam
 local roundLimit = settings.BattleRoundSeconds
 assert(type(roundLimit) == "number" and roundLimit >= 5 and roundLimit <= 3600, "BattleRoundSeconds must be between 5 and 3600")
 local pool = {}
 for _, entry in ipairs(Catalog.list()) do
-	if entry.difficulty == "Easy" or entry.difficulty == "Medium" then table.insert(pool, entry.id) end
+	if Catalog.battleEligible(entry.id) then table.insert(pool, entry.id) end
 end
 assert(#pool > 0, "Mosaic Battle needs an Easy or Medium puzzle")
 
-function Battle.pickPuzzle(previous, random)
-	local index = random:NextInteger(1, #pool)
-	if #pool > 1 and pool[index] == previous then
-		index = (index - 1 + random:NextInteger(1, #pool - 1)) % #pool + 1
-	end
-	return pool[index]
+table.sort(pool)
+
+-- Every lobby uses the same UTC-hour rotation. Rematches advance through
+-- the same ordered pool, keeping the roster and both boards together.
+function Battle.pickPuzzle(previous, timestamp)
+	local index = previous and table.find(pool, previous)
+	if index then return pool[index % #pool + 1] end
+	return pool[math.floor((timestamp or os.time()) / ROTATION_SECONDS) % #pool + 1]
 end
 
 function Battle.new(config, origin, members, event)
@@ -34,7 +37,6 @@ function Battle.new(config, origin, members, event)
 	local teams, seats, byPlayer = {}, {}, {}
 	local puzzleId, startedAt, waitingUntil, finalTime, winner, reason
 	local accumulator = 0
-	local random = Random.new()
 
 	for index, name in ipairs({ "Coral", "Sky" }) do
 		local center = origin + Vector3.new(if index == 1 then -42 else 42, 0, 0)
@@ -53,7 +55,7 @@ function Battle.new(config, origin, members, event)
 
 	local function releaseRoot(seat)
 		if seat.frozenRoot then
-			seat.frozenRoot.Anchored = seat.wasAnchored
+			if seat.frozenRoot.Parent then seat.frozenRoot.Anchored = seat.wasAnchored end
 			seat.frozenRoot = nil
 		end
 	end
@@ -70,7 +72,7 @@ function Battle.new(config, origin, members, event)
 		local character = seat.player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0 then return false end
+		if not root or not humanoid or humanoid.Health <= 0 then return false, false end
 		if seat.humanoid ~= humanoid then
 			restoreMovement(seat)
 			seat.humanoid, seat.originalSpeed = humanoid, humanoid.WalkSpeed
@@ -80,20 +82,28 @@ function Battle.new(config, origin, members, event)
 		local offset = root.Position - teams[seat.team].origin
 		if reposition or math.abs(offset.X) > 39 or math.abs(offset.Z) > 52 or offset.Y < 4 then
 			Character.move(seat.player, seat.spawn)
+			event:FireClient(seat.player, "cameraReset", seat.spawn)
 		end
+		local changed = false
 		if self.phase == "waiting" or self.phase == "countdown" then
-			if seat.frozenRoot ~= root then
+			changed = seat.frozenRoot ~= root
+			if changed then
 				releaseRoot(seat)
 				seat.frozenRoot, seat.wasAnchored = root, root.Anchored
 			end
 			root.Anchored = true
 		end
-		return true
+		return true, changed
 	end
 
 	function self:spawnPlayer(player)
 		local seat = byPlayer[player]
-		if seat and not seat.left then prepare(seat, true) end
+		if not seat or seat.left then return end
+		local ready, changed = prepare(seat, true)
+		if self.phase == "countdown" and (not ready or changed) then
+			startedAt, self.phase = nil, "waiting"
+			self:broadcast()
+		end
 	end
 
 	function self:snapshot(player)
@@ -104,7 +114,8 @@ function Battle.new(config, origin, members, event)
 		local canRematch = true
 		for index, group in ipairs(teams) do
 			local state = group.board.state
-			totals[index] = { name = group.name, completed = state.completed, total = state.total }
+			totals[index] = { name = group.name, completed = state.completed, total = state.total,
+				completionTime = if self.phase == "complete" and state:isComplete() then finalTime else nil }
 		end
 		local scores = {}
 		for _, member in ipairs(seats) do
@@ -133,7 +144,7 @@ function Battle.new(config, origin, members, event)
 
 	local function finish(result, why, timestamp)
 		if self.phase == "complete" then return end
-		finalTime = if startedAt then math.clamp(timestamp - startedAt, 0, roundLimit) else 0
+		finalTime = if self.phase == "playing" and startedAt then math.clamp(timestamp - startedAt, 0, roundLimit) else 0
 		self.phase, winner, reason = "complete", result, why
 		for _, seat in ipairs(seats) do
 			releaseRoot(seat)
@@ -150,6 +161,7 @@ function Battle.new(config, origin, members, event)
 			team.board = PaintBoard.new(team.world, Catalog.get(id), self.roundId, "Shared", #team.seats)
 			for _, seat in ipairs(team.seats) do
 				seat.selected, seat.painted, seat.rematch = team.board:nextColor(seat.slot), 0, false
+				seat.lastSelect = nil
 				prepare(seat, true)
 			end
 		end
@@ -169,7 +181,11 @@ function Battle.new(config, origin, members, event)
 		if self.phase == "complete" then
 			self:broadcast()
 		else
-			finish(3 - seat.team, "forfeit", workspace:GetServerTimeNow())
+			if self.phase == "playing" then
+				finish(3 - seat.team, "forfeit", workspace:GetServerTimeNow())
+			else
+				finish(0, "unready", workspace:GetServerTimeNow())
+			end
 		end
 	end
 
@@ -186,7 +202,11 @@ function Battle.new(config, origin, members, event)
 			end
 		elseif self.phase == "complete" and action == "replay" then
 			for _, member in ipairs(seats) do if member.left then return end end
-			if seat.rematch then return end
+			if seat.rematch then
+				seat.rematch = false
+				self:broadcast()
+				return
+			end
 			seat.rematch = true
 			for _, member in ipairs(seats) do
 				if not member.rematch then
@@ -194,7 +214,7 @@ function Battle.new(config, origin, members, event)
 					return
 				end
 			end
-			startRound(Battle.pickPuzzle(puzzleId, random))
+			startRound(Battle.pickPuzzle(puzzleId))
 		end
 	end
 
@@ -205,9 +225,10 @@ function Battle.new(config, origin, members, event)
 		accumulator = 0
 		local now = workspace:GetServerTimeNow()
 		if self.phase == "waiting" or self.phase == "countdown" then
-			local ready = true
+			local ready, changed = true, false
 			for _, seat in ipairs(seats) do
-				if not prepare(seat, false) then ready = false end
+				local valid, newRoot = prepare(seat, false)
+				ready, changed = ready and valid, changed or newRoot
 			end
 			if not ready then
 				if now >= waitingUntil then
@@ -218,7 +239,7 @@ function Battle.new(config, origin, members, event)
 				end
 				return
 			end
-			if self.phase == "waiting" then
+			if self.phase == "waiting" or changed then
 				startedAt, self.phase = now + COUNTDOWN, "countdown"
 				self:broadcast()
 			elseif now >= startedAt then
@@ -227,7 +248,7 @@ function Battle.new(config, origin, members, event)
 					prepare(seat, true)
 					releaseRoot(seat)
 				end
-				self.phase = "playing"
+				self.phase, startedAt = "playing", workspace:GetServerTimeNow()
 				self:broadcast()
 			end
 			return

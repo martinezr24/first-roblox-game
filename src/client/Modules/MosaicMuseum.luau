@@ -148,7 +148,7 @@ function Museum.open(playerGui, entries, initial, onClose)
 		local count, percentage = Art.totals(group.puzzles, progress.completed)
 		local rowWidth = width - 2 * inset
 		label(body, group.collection.name, 10 + inset, y, rowWidth * 0.65, 44, 18, true)
-		label(body, percentage .. "% complete", 10 + inset + rowWidth * 0.65, y, rowWidth * 0.35,
+		label(body, count .. "/" .. #group.puzzles .. " · " .. percentage .. "%", 10 + inset + rowWidth * 0.65, y, rowWidth * 0.35,
 			44, 15, false, Enum.TextXAlignment.Right)
 		y += 50
 		local track = box(body, 10, y, width, 8, LINE, 4)

@@ -98,4 +98,9 @@ end
 Catalog.refresh()
 function Catalog.list() return entries end
 function Catalog.get(id) return byId[id] end
+function Catalog.battleEligible(id)
+	local puzzle = byId[id]
+	return puzzle ~= nil and puzzle.competitiveEligible ~= false
+		and (puzzle.difficulty == "Easy" or puzzle.difficulty == "Medium")
+end
 return Catalog

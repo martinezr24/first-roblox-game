@@ -24,6 +24,14 @@ function LocalQueue:add(mode, members, joinedAt)
 	return true
 end
 
+function LocalQueue:count(mode)
+	local count = 0
+	for _, ticket in ipairs(self.tickets) do
+		if ticket.mode == mode then count += #ticket.members end
+	end
+	return count
+end
+
 function LocalQueue:get(player)
 	return self.byPlayer[player]
 end

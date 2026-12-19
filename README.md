@@ -25,7 +25,7 @@ Open **Play** anywhere in the lobby. **Play with a Friend** lists available peop
 
 Solo and Classic Duo launch directly from the lobby with the usual loading feedback. Each player has a fixed seat position at the canvas entrance. Every new board and replay returns them to that position, locks character movement, and starts a single three-second get-ready countdown once all characters are present. Players may select colors while locked. At Paint! the server restores movement and starts the elapsed clock. The countdown restarts if a character respawns before painting. Sound settings control the countdown tones. Studio uses the same board countdown.
 
-After the reveal, open **View results** to see the finished artwork, shared tile count, completion time and your collection progress. Each partner can choose **Play again** or **Replay puzzle** when ready, or cancel their choice. When both opt in, the same arena opens puzzle selection. If both request replay, the completed puzzle is preselected. Agree on a picture and ready up as before. **Return to lobby** returns the pair. Invited partners can browse the museum independently and use **Play with [name] → Paint together** when both are ready. Use **Leave party** to play independently. A random match ends at the plaza.
+After the reveal, open **View results** to see the finished artwork, shared and individual tile counts, completion time and your collection progress. Each partner can choose **Play again** or **Replay puzzle** when ready, or cancel their choice. When both opt in, the same arena opens puzzle selection. If both request replay, the completed puzzle is preselected. Agree on a picture and ready up as before. **Return to lobby** returns the pair. Invited partners can browse the museum independently and use **Play with [name] → Paint together** when both are ready. Use **Leave party** to play independently. A random match ends at the plaza.
 
 ### Local social and onboarding tests
 
@@ -52,13 +52,14 @@ Use the lobby project with Studio's default mock storage. Test in portrait and l
 
 ## Test Mosaic Battle with four Studio clients
 
-1. Sync the lobby project and start **Server & Clients** with four clients. Go east from the plaza to the crossed paintbrushes and open **Mosaic Battle**. Queue two clients as single players. On a third client, choose **Queue with a Friend**, invite the fourth, and accept on that client. Confirm the party shares a team. Repeat with four singles and, separately, with two parties.
-2. Check that Coral and Sky face identical Easy or Medium boards from equally distant starting positions. Move during the countdown and confirm nobody can paint until it ends. Select any color, paint matching tiles, and confirm both teams see the same clock and percentages. Try crossing the clear divider or painting the other team's board.
-3. Finish a board to check **Victory** and **Defeat** with all four contributions. To test the timeout quickly, set `BattleRoundSeconds = 15` in `src/server/Infrastructure/PlaceConfig.luau` and restart the playtest. Let time expire once with one team ahead and once with equal counts. A lead wins and equal counts draw. If both teams finish on the same server update, the round also draws.
-4. Vote for a **Rematch** from each client. The next round starts after all four vote and keeps the same teammates. Disconnect or return to the plaza from one client during a round and check that the other team wins by forfeit. The remaining players can read the result and return individually. Test that a Battle and a separate Solo or Duo can progress without affecting each other when enough clients are available.
-5. Check the results, team bars, palette, and countdown in the device emulator. For a standalone arena preview, set `StudioArenaMode = "MosaicBattle"` and start the arena project with four clients. Restore the timer and preview settings after testing.
+1. Open the lobby build and start **Server & Clients** with four clients. Walk east to Mosaic Battle. Queue two clients as single players. On a third client, choose **Queue with a Friend**, invite the fourth, and accept. Check the 1–4 player queue count, then confirm the invited pair shares a team. Repeat with four singles and two pairs. Cancel a single ticket and a paired ticket before the match fills. Both players in a canceled pair should leave the queue.
+2. Check that Coral and Sky receive identical free artwork, independent tile state and equally distant starting positions. Walk or jump during the countdown. All four must remain locked until Paint!. Reset one character during preparation and verify a fresh synchronized countdown. Both teams can select every color. Wrong colors, duplicate tiles and the other team's board must never award paint.
+3. Complete a board and confirm the same winning team on all four screens. View results to check elapsed time, each team's final percentage and tile count, individual contributions and the finished team's time. The team that did not finish shows Incomplete. In a disposable Studio configuration, set `BattleRoundSeconds = 15` to test timeouts. A lead wins, equal counts draw, and simultaneous full completion in one server update draws.
+4. Vote for **Rematch** on three clients. Cancel a vote, confirm the round does not start, then vote on all four. The next rotation puzzle starts with the same teams and a fresh countdown. Leave during a live round to verify an opponent forfeit win and disabled rematch. Disconnect during preparation to verify a canceled match, and test return to lobby individually. In a published test, let one invited player fail to arrive and confirm the remaining roster returns to the lobby.
+5. Use the device emulator at phone, tablet and desktop sizes. Check both percentages, elapsed time, sound countdown, compact palette, Options (including Return to lobby), winner, result cards and rematch controls. Run a separate Solo or Classic Duo with enough clients to verify session isolation.
+6. For direct four-player preview, change `StudioArenaMode = "MosaicBattle"` in `src/server/Infrastructure/PlaceConfig.luau`, build/open `arena.project.json`, and start **Server & Clients** with four clients. It automatically creates the Battle after the fourth joins. Restore `StudioArenaMode` and `BattleRoundSeconds` after testing. Published Battle still uses the existing reserved launcher with a validated roster.
 
-The default time limit is 180 seconds. Battle uses the same server-side board and walk-to-paint logic as Solo and Duo. The queue fills contiguous team slots so a two-person ticket stays together. Both launchers carry the same server-selected puzzle and ordered roster into the session. Battle runs separate boards and raycast filters for each team, with a shared server clock. Each board uses a single number surface and the existing lightweight painting effects.
+The default time limit is 180 seconds. The server constructs a stable ID-sorted rotation of playable Free Easy/Medium puzzles, excluding definitions marked `competitiveEligible = false`. New matches in every lobby use the puzzle for the same UTC hour, and rematches advance through that ordered rotation. Both launchers send the selected puzzle and ordered roster to the arena. Battle uses the shared server-side painting engine but maintains independent boards and raycast filters for each team. Teams receive identical palettes. The server determines the winner after checking both boards in each paint sample. Matchmaking is currently within each lobby server. Battle rounds use the existing competitive results and do not add new persistent progression systems.
 
 ## Test Classic Duo in Roblox Studio
 
@@ -99,9 +100,9 @@ The green tile counts unique pictures and the pink tile counts finished rounds. 
 
 | Scenario | Expected result |
 | --- | --- |
-| Fresh mock profile | Start lobby Play with the default settings and open the museum. Check the invitation to paint, 0/10 collected, zero rounds, 0% Starter progress, and an uncollected card. |
-| First picture | Finish Cozy Cat in Solo. After the reveal and successful save, verify **Added to your museum!** and 1/10 collected. Return to the plaza, open the museum, and inspect the picture, date, one round, and Solo best. |
-| Replay | Replay Cozy Cat. Expect **Mosaic complete!**, two rounds, one unique picture, the original date, and the faster Solo time. Complete another picture and verify 2/10 and 20%. Leaving an unfinished board earns nothing. |
+| Fresh mock profile | Start lobby Play with the default settings and open the museum. Check the invitation to paint, 0/16 overall collected, zero rounds, 0% Starter progress, and an uncollected card. |
+| First picture | Finish Cozy Cat in Solo. After the reveal and successful save, verify **Added to your museum!** and 1/10 Starter collected (1/16 overall). Return to the plaza, open the museum, and inspect the picture, date, one round, and Solo best. |
+| Replay | Replay Cozy Cat. Expect **Mosaic complete!**, two rounds, one unique picture, the original date, and the faster Solo time. Complete another Starter picture and verify 2/10 Starter (20%) and 2/16 overall. Leaving an unfinished board earns nothing. |
 | Two partners | Start a fresh two-client server. Have A complete Cozy Cat solo. Pair A and B and finish Cozy Cat together. Only B receives the first-time announcement. A has two rounds and both times. B has one round and a Duo time. Both have one collected picture. Finish a new picture together and check both receive the announcement. |
 | Reload and refresh | Use the [persistent Studio test store](#test-progression-across-sessions). Rejoin with the same account and compare dates, counts, and times. In an authorized reserved-server test, finish in the arena and return immediately. An open museum should refresh after a delayed write. |
 | Mobile and navigation | Rotate between portrait and landscape, scroll to the last card, open it, return to the scrolled grid and close. Check the prompt, invitation handling, Solo selection, Duo voting and replay. |
@@ -167,11 +168,29 @@ end
 
 ## Browse and test collections in Studio
 
-Both places share `src/shared/CollectionRegistry.luau`, `PuzzleCatalog.luau`, and the puzzle modules. The server sends playable entries to the same gallery in Solo and Classic Duo. The gallery groups that list by collection and creates cards only for the open group. The Puzzle Collections header shows a pastel tab for each playable collection with its access, collected count, and percentage. Swipe the tab row to see additional collections. Browsing changes only the local view. The selected picture stays in the footer until you pick another.
+Both places share `src/shared/CollectionRegistry.luau`, `PuzzleCatalog.luau`, and the puzzle modules. The server sends playable entries to the same gallery in Solo and Classic Duo. The gallery first displays a vertically scrollable grid of collection cards with representative artwork, collected counts and progress bars. Open a collection to see its puzzle cards, difficulty filters and start or ready controls. The back arrow restores the overview’s scroll position. Both screens retain the existing pastel styling and shared artwork renderer. Browsing is local to each player, and Duo votes and readiness remain synchronized.
 
-1. **Solo Studio.** Start lobby Play and open **Browse puzzles**. Expect Starter Collection with 10 puzzles and one Free tab. All, Easy, Medium, and Hard should show 10, 3, 4, and 3 pictures respectively. Select Cozy Cat, start painting, finish, replay, and choose another picture. Check portrait and landscape scrolling, thumbnails, and footer controls in the device emulator.
-2. **Classic Duo.** Run two lobby clients, invite and accept, then repeat via public queue. Select different pictures and check that both players see the two votes. Agree on one, ready one player, and change a filter. Readiness should persist. Change a vote and confirm readiness clears for both. Agree again and ready both to start the same board. Try replay and Mystery. Mystery is available under All in Duo and draws from the full playable list. It never counts toward collection totals.
-3. **Second collection.** In a disposable local test copy, duplicate CozyCat as TestKitten, set its display name to Test Kitten and its collectionId to `cute_animals`. Restart Play. Use the collection tabs to switch between Starter and Cute Animals. Check that Hard shows an empty result in Cute Animals and All restores its one card. In Duo, have one player browse away while the other votes. Confirm the page stays put and the footer identifies the off-page selection. Match on Test Kitten and start. Repeat in the standalone two-client arena preview. Discard the test copy afterward.
+1. **Solo Studio.** Start lobby Play and open **Browse puzzles**. Expect four collection cards with 16 puzzles in total. Open Starter, which retains 10 puzzles. Within Starter, All, Easy, Medium, and Hard show 10, 3, 4, and 3 pictures respectively. Select Cozy Cat, start painting, finish, replay, and choose another picture. Check portrait and landscape scrolling, thumbnails, and footer controls in the device emulator.
+2. **Classic Duo.** Run two lobby clients, invite and accept, then repeat via public queue. Select different pictures and check that both players see the two votes. Agree on one, ready one player, and change a filter. Readiness should persist. Change a vote and confirm readiness clears for both. Agree again and ready both to start the same board. Try replay and Mystery. Mystery is a separate choice on the collection overview in Duo and draws from the full playable list. It never counts toward collection totals.
+3. **Themed collections.** Return to the collection overview with the back arrow and open Cute Animals, Sweet Treats and Dreamy Landscapes. Each has two puzzles. Check that Hard shows an empty result in Cute Animals and All restores both cards. In Duo, have one player browse away while the other votes. Confirm the page stays put and the footer identifies the off-page selection. Match on Pond Frog and start. Repeat in the standalone two-client arena preview.
+4. **Rectangular art.** Paint Berry Donut (14 × 10) and Berry Parfait (12 × 18). Check that tiles stay square, the canvas frame fits the grid, labels match the tiles, the artwork reveal fits on screen and thumbnails retain their original proportions. Repeat with Moonlit Garden (24 × 18) on a small phone.
+5. **Collection progression.** Complete both Sweet Treats puzzles in Solo or Duo. Verify each new completion is recorded, Sweet Treats reaches 2/2 (100%), overall museum progress advances, and both partners receive credit after Duo rounds. Replay either puzzle and check that counts increase and best times only improve while unique collection progress stays the same. Return to the lobby and reopen the museum. Rejoin in a published test session to confirm saved records. Existing Starter records must still be present.
+6. **Authoring validation.** Add a free collection and a uniquely named puzzle module in a disposable local copy. Confirm both appear automatically in each place. Try an incorrect row width, an unknown collection and a duplicate ID. Verify diagnostics in Studio Output and that valid puzzles remain playable. Discard the test fixtures.
+7. **Two-level navigation.** On a phone in landscape and portrait, a tablet, and desktop, scroll the overview, open a collection, and use the back arrow. Confirm scroll position is preserved, only that collection’s puzzles appear, and every filter and launch control remains reachable. Have partners browse different collections and check that their votes and readiness persist. In Duo, open Mystery from the overview and confirm both can agree and ready up.
+
+### Current sample content
+
+| Collection | Puzzle | Difficulty | Grid |
+|---|---|---|---|
+| Starter | Original ten mosaics | Easy–Hard | 12 × 12, 20 × 20, 32 × 32 |
+| Cute Animals | Pocket Bunny | Easy | 12 × 12 |
+| Cute Animals | Pond Frog | Medium | 16 × 12 |
+| Sweet Treats | Berry Donut | Easy | 14 × 10 |
+| Sweet Treats | Berry Parfait | Medium | 12 × 18 |
+| Dreamy Landscapes | Sunset Sail | Medium | 20 × 12 |
+| Dreamy Landscapes | Moonlit Garden | Hard | 24 × 18 |
+
+All sixteen puzzles are free. Starter membership and the original ten IDs are preserved. Overall museum completion uses the entire playable catalog, so its denominator increases as new artwork is added. Per-collection completion and existing puzzle records remain intact.
 
 ## Add a collection
 
@@ -184,7 +203,7 @@ Add a row to the definitions in `src/shared/CollectionRegistry.luau`. For exampl
 },
 ```
 
-Use a unique lowercase ID starting with a letter. Digits and underscores are allowed after the first letter. Lower order values appear first, with ID breaking ties. Change the display name freely and keep the ID stable. Membership comes from each puzzle's `collectionId`. Empty groups stay hidden. Cute Animals, Sweet Treats, and Dreamy Landscapes already have placeholder definitions with Free access. Review that classification before adding content.
+Use a unique lowercase ID starting with a letter. Digits and underscores are allowed after the first letter. Lower order values appear first, with ID breaking ties. Change the display name freely and keep the ID stable. Membership comes from each puzzle's `collectionId`. Empty groups stay hidden. Cute Animals, Sweet Treats, and Dreamy Landscapes each contain two Free sample puzzles. Review the access classification before adding future content.
 
 The accepted classifications are `Free`, `Premium`, and `Earnable`. Only Free entries currently enter the playable catalog. Both `Catalog.get(id)` and `Catalog.list()` use this restriction, including direct selection, replay, and Mystery. `Catalog.collections()` returns ordered groups with a collection definition and its puzzles. Pass a server list to group just those entries. Keep `InitialPuzzleId` in a free collection. See the [roadmap](docs/ROADMAP.md) for future ownership and hosted access.
 
@@ -199,7 +218,7 @@ return {
     difficulty = "Easy", -- Easy, Medium, or Hard
     width = 4,
     height = 4,
-    background = Color3.fromRGB(225, 241, 232),
+    background = Color3.fromRGB(130, 171, 181),
     colors = {
         { key = "1", name = "Pink", color = Color3.fromRGB(255, 186, 199) },
         { key = "2", name = "Rose", color = Color3.fromRGB(232, 116, 145) },
@@ -213,9 +232,9 @@ return {
 }
 ```
 
-A `.` is prefilled background; every other character maps to a palette key and must be painted. Width and height may independently range from 4 to 32. Provide exactly `height` rows of exactly `width` single-byte characters; use 2–8 distinct uppercase letters or digits as palette keys, and use each color at least once. Provide a `Color3` for the background and every named color. The current collection uses 12×12 for Easy, 20×20 for Medium, and 32×32 for Hard; custom dimensions are supported within the bounds. Keep large puzzles and color counts modest for mobile play. Restart the Studio play session after adding a module so both server and clients load the same catalog.
+A `.` is prefilled background; every other character maps to a palette key and must be painted. Width and height may independently range from 4 to 32. Provide exactly `height` rows of exactly `width` single-byte characters; use 2–8 distinct uppercase letters or digits as palette keys, and use each color at least once. Provide a `Color3` for the background and every named color. The original Starter collection uses 12×12, 20×20 and 32×32. The new themes demonstrate rectangular grids, and any difficulty may use a supported width and height. The background must be distinct from each paint color and the blank tile color (catalog validation requires an RGB distance of at least 0.22 on the normalized color scale). Keep large puzzles and color counts modest for mobile play. Restart the Studio play session after adding a module so both server and clients load the same catalog.
 
-The case-sensitive file stem becomes the permanent puzzle ID. Keep it stable, even if you change the display name. The ID `__DUO_MYSTERY__` is reserved. Optional `competitiveEligible` accepts a boolean for future rotation rules. Existing Battle selection still uses difficulty.
+The case-sensitive file stem becomes the permanent puzzle ID. Keep it stable, even if you change the display name. The ID `__DUO_MYSTERY__` is reserved. Optional `competitiveEligible = false` excludes an otherwise eligible puzzle from the Battle rotation. The rotation uses only playable Free Easy and Medium artwork.
 
 The catalog validates each module before adding it, reports invalid definitions in Studio Output, and excludes them from selection. The original axolotl keeps its existing `size = 12` field as a shorthand for equal width and height.
 
@@ -230,7 +249,7 @@ Use Studio's Move tool and Properties panel during Play to preview changes. To k
 
 ## Project structure and assets
 
-- `src/shared/Puzzles/`: the ten separate puzzle definitions.
+- `src/shared/Puzzles/`: the sixteen separate puzzle definitions.
 - `src/shared/CollectionRegistry.luau` holds collection definitions.
 - `src/shared/PuzzleCatalog.luau` discovers, validates, and groups playable puzzles.
 - `src/shared/ColorBalance.luau` and `PuzzleState.luau`: exclusive color balancing and puzzle state independent of UI.

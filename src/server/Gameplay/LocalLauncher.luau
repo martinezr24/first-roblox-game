@@ -4,7 +4,6 @@ local MatchConfig = require(script.Parent.MatchConfig)
 local PaintingSession = require(script.Parent.PaintingSession)
 local BattleSession = require(script.Parent.BattleSession)
 local Character = require(script.Parent.ArenaCharacter)
-local random = Random.new()
 local LocalLauncher = {}
 
 LocalLauncher.move = Character.move
@@ -40,7 +39,7 @@ function LocalLauncher.new(event, initialPuzzle, maxSessions, originForSlot)
 		return true
 	end
 	function self:start(mode, members, puzzleId)
-		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil, random) else initialPuzzle), members), members)
+		return self:startConfigured(MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else initialPuzzle), members), members)
 	end
 	function self:departBattle(player)
 		local session = byPlayer[player]

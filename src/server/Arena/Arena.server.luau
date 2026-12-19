@@ -9,7 +9,6 @@ local MatchConfig = require(server.Gameplay.MatchConfig)
 local LocalLauncher = require(server.Gameplay.LocalLauncher)
 local Character = require(server.Gameplay.ArenaCharacter)
 local BattleSession = require(server.Gameplay.BattleSession)
-local random = Random.new()
 local settings = require(server.Infrastructure.PlaceConfig)
 local PlayerData = require(server.Infrastructure.PlayerData)
 local requests = require(server.Infrastructure.SessionRequests).new()
@@ -146,7 +145,7 @@ local function tryStart()
 			if #members == count then break end
 		end
 		if #members ~= count then return end
-		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), previewMode, if previewMode == "MosaicBattle" then BattleSession.pickPuzzle(nil, random) else settings.InitialPuzzleId, members)
+		config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), previewMode, if previewMode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else settings.InitialPuzzleId, members)
 	else
 		if not config then return end
 		for _, id in ipairs(config.userIds) do
@@ -222,7 +221,7 @@ local function admit(player)
 	local mode = if preview then previewMode else config.mode
 	if player.Character and mode ~= "MosaicBattle" then task.spawn(positionArrival, player.Character) end
 	if not closed then
-		sendStatus(player, if mode == "Solo" then "Opening your studio…" else "Waiting for players to arrive.")
+		sendStatus(player, if mode == "Solo" then "Opening your studio…" elseif mode == "MosaicBattle" then "Waiting for all four Battle players…" else "Waiting for players to arrive.")
 	end
 	tryStart()
 end
@@ -238,6 +237,7 @@ local function leaveBattle(player, voluntary)
 	end
 	if not remaining then
 		active, closed = nil, true
+		arenaSpawn.Enabled = false
 		if preview then
 			for member in pairs(admitted) do
 				sendStatus(member, "Battle preview ended.", "Start another preview")
@@ -251,6 +251,7 @@ local function leaveBattle(player, voluntary)
 			LocalLauncher.move(player, landingPosition)
 			sendStatus(player, if remaining then "Waiting for the other players to leave the preview." else "Battle preview ended.",
 				if remaining then nil else "Start another preview")
+			event:FireClient(player, "cameraReset", landingPosition)
 		else
 			admitted[player] = nil
 			returnGroup({player}, "Returning to Mosaic Island…")
@@ -283,7 +284,7 @@ event.OnServerEvent:Connect(function(player, action, value, sessionId)
 		if preview and admitted[player] and not active then
 			closed, starting = false, false
 			for member in pairs(admitted) do
-				sendStatus(member, if previewMode == "Solo" then "Opening your studio…" else "Waiting for your partner to arrive.")
+				sendStatus(member, if previewMode == "Solo" then "Opening your studio…" elseif previewMode == "MosaicBattle" then "Waiting for all four Battle players…" else "Waiting for your partner to arrive.")
 			end
 			tryStart()
 		elseif not preview then
@@ -312,10 +313,18 @@ elseif Handoff then
 		if ok then break end
 		if attempt < 3 then task.wait(attempt) end
 	end
-	if ok and MatchConfig.validate(record) and not record.canceled and record.matchId == game.PrivateServerId
+	if ok and MatchConfig.validate(record) and (not record.canceled or record.mode == "MosaicBattle") and record.matchId == game.PrivateServerId
 		and record.lobbyPlaceId == settings.LobbyPlaceId and record.arenaPlaceId == game.PlaceId
 		and type(record.expiresAt) == "number" and record.expiresAt > os.time()
-		and (not record.jobId or record.jobId == game.JobId) then config = record end
+		and (not record.jobId or record.jobId == game.JobId) then
+		config = record
+		if record.canceled then
+			-- A roster member arriving after a partial Battle teleport can safely
+			-- return to the lobby. The canceled ticket can never start a session.
+			closed = true
+			removeArrivalWorld()
+		end
+	end
 end
 booting = false
 for _, player in ipairs(Players:GetPlayers()) do admit(player) end

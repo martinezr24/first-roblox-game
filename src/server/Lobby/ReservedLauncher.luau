@@ -4,7 +4,6 @@ local Server = script.Parent.Parent
 local MatchConfig = require(Server.Gameplay.MatchConfig)
 local Handoff = require(Server.Infrastructure.MatchHandoff)
 local BattleSession = require(Server.Gameplay.BattleSession)
-local random = Random.new()
 local Transfer = require(Server.Infrastructure.TeleportTransfer)
 local ReservedLauncher = {}
 
@@ -15,7 +14,7 @@ function ReservedLauncher.new(settings, onFailure)
 	function self:remove(player) pending[player] = nil end
 
 	function self:start(mode, members, puzzleId, paired)
-		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil, random) else settings.InitialPuzzleId), members)
+		local config = MatchConfig.fromPlayers(HttpService:GenerateGUID(false), mode, puzzleId or (if mode == "MosaicBattle" then BattleSession.pickPuzzle(nil) else settings.InitialPuzzleId), members)
 		if not MatchConfig.validate(config) then return false end
 		for _, player in ipairs(members) do
 			if player.Parent ~= Players or pending[player] then return false end
