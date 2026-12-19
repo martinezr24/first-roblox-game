@@ -5,6 +5,7 @@ local MatchConfig = require(Server.Gameplay.MatchConfig)
 local Handoff = require(Server.Infrastructure.MatchHandoff)
 local BattleSession = require(Server.Gameplay.BattleSession)
 local Transfer = require(Server.Infrastructure.TeleportTransfer)
+local PlayerData = require(Server.Infrastructure.PlayerData)
 local ReservedLauncher = {}
 
 function ReservedLauncher.new(settings, onFailure)
@@ -55,6 +56,12 @@ function ReservedLauncher.new(settings, onFailure)
 			end
 		end
 		local function launch()
+			-- Give recent volume changes a short opportunity to reach the shared
+			-- store before the next place loads. An outage never blocks play.
+			local deadline = os.clock() + 2
+			for _, player in ipairs(members) do
+				while PlayerData.pendingAudio(player) and os.clock() < deadline do task.wait(0.1) end
+			end
 			for _, player in ipairs(members) do
 				if player.Parent ~= Players or pending[player] ~= config then
 					-- No admission record exists yet. Release the remaining members immediately.

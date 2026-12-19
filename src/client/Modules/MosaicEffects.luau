@@ -3,17 +3,17 @@ local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 local Effects = {}
-function Effects.new()
+function Effects.new(soundGroup)
 	local self = { soundEnabled = true, reduced = false, selected = "", roundId = -1, activeEffects = 0 }
 	local sound = Instance.new("Sound")
 	sound.Name, sound.SoundId, sound.Volume = "MosaicPaint", "rbxasset://sounds/volume_slider.ogg", 0.12
-	sound.Parent = SoundService
+	sound.SoundGroup, sound.Parent = soundGroup, SoundService
 	local completionSound = Instance.new("Sound")
 	completionSound.Name, completionSound.SoundId, completionSound.Volume = "MosaicCompletion", sound.SoundId, 0.10
-	completionSound.Parent = SoundService
+	completionSound.SoundGroup, completionSound.Parent = soundGroup, SoundService
 	local readySound = Instance.new("Sound")
 	readySound.Name, readySound.SoundId, readySound.Volume = "MosaicGetReady", sound.SoundId, 0.09
-	readySound.Parent = SoundService
+	readySound.SoundGroup, readySound.Parent = soundGroup, SoundService
 	function self:countdownTick(second)
 		if not self.soundEnabled then return end
 		readySound.PlaybackSpeed = if second == 0 then 1.45 else 0.86 + (3 - second) * 0.12

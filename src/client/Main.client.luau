@@ -6,6 +6,8 @@ local shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local MosaicHUD = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicHUD"))
 local MosaicEffects = require(script.Parent:WaitForChild("Modules"):WaitForChild("MosaicEffects"))
+local AudioConfig = require(shared:WaitForChild("AudioConfig"))
+local audio = require(script.Parent.Modules:WaitForChild("MosaicAudio")).new()
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
 local MatchmakingMenu = require(script.Parent:WaitForChild("PlaceMenu"))
 local hud, pendingState, progress, mountingHud
@@ -20,9 +22,47 @@ end, function(open)
 	menuOpen = open
 	syncOverlay()
 end)
-local effects = MosaicEffects.new()
+local effects = MosaicEffects.new(audio.effectsGroup)
+local audioReady, museumAudioOpen = false, false
+local audioSequence, audioRequests = 0, {}
 local currentState, currentPuzzle, cameraTween
 local admiring, seat, revealId, loadingRound = false, 0, 0, nil
+local function updateMusicContext(data)
+	if museum then audio:setContext("Museum")
+	elseif data then
+		if data.phase == "lobby" or data.phase == "soloMenu" then audio:setContext("Lobby")
+		elseif AudioConfig.Playlists[data.mode] then audio:setContext(data.mode)
+		else audio:setContext("Lobby") end
+	end
+end
+local function requestAudio(channel, level)
+	audioSequence += 1
+	local request = { id = audioSequence, level = level }
+	audioRequests[channel] = request
+	local function send()
+		event:FireServer("audioPreference", { channel = channel, level = level, requestId = request.id })
+	end
+	send()
+	-- A burst of other UI actions can exhaust the remote rate limit. Retry
+	-- only the most recent unacknowledged local preference, once.
+	task.delay(1.5, function()
+		if audioRequests[channel] == request then send() end
+	end)
+end
+local function applyAudioProgress(data)
+	if not data.audioPreferences then return end
+	audioReady = audioReady or data.loaded
+	local levels = table.clone(data.audioPreferences)
+	for channel, request in pairs(audioRequests) do
+		if data.audioAck and (data.audioAck[channel] or 0) >= request.id then
+			audioRequests[channel] = nil
+		else
+			levels[channel] = request.level
+		end
+	end
+	if hud then hud:setAudioPreferences(levels)
+	else audio:setVolumes(if audioReady then levels.music else 0, levels.effects) end
+end
 local function followCharacter(character, position)
 	if not character or character ~= player.Character then return end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -79,6 +119,9 @@ local function closeMuseum()
 	if museum then
 		museum:close()
 		museum = nil
+		museumAudioOpen = false
+		if hud then hud:setMuseumAudioOpen(false) end
+		updateMusicContext(currentState)
 		syncOverlay()
 	end
 end
@@ -152,12 +195,17 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 		if not admiring then followCharacter(player.Character, data) end
 	elseif kind == "progress" then
 		progress = data
+		applyAudioProgress(data)
 		if hud then hud:setProgress(data) end
 		if museum then museum:setProgress(data) end
 	elseif kind == "museum" and hud and currentState and currentState.phase == "lobby" and not museum then
 		local Museum = require(script.Parent.Modules:WaitForChild("MosaicMuseum"))
 		if currentState.phase == "lobby" and not museum then
-			museum = Museum.open(player.PlayerGui, museumCatalog, progress, closeMuseum)
+			museum = Museum.open(player.PlayerGui, museumCatalog, progress, closeMuseum, function()
+				museumAudioOpen = not museumAudioOpen
+				hud:setMuseumAudioOpen(museumAudioOpen)
+			end)
+			updateMusicContext(currentState)
 			syncOverlay()
 		end
 	elseif kind == "queue" or kind == "queueOpen" then
@@ -174,18 +222,26 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			museumCatalog = data
 			hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), data, function(action, value)
 				event:FireServer(action, value, currentState and currentState.sessionId)
-			end, function(soundEnabled, reduced)
-				effects.soundEnabled, effects.reduced = soundEnabled, reduced
-				if currentState then effects:refreshHints(currentState, true) end
+			end, function(musicVolume, effectsVolume, reduced, channel)
+				if channel then
+					if channel == "music" then audioReady = true end
+					local level = if channel == "music" then musicVolume else effectsVolume
+					requestAudio(channel, level)
+				end
+				audio:setVolumes(if audioReady then musicVolume else 0, effectsVolume)
+				local visualsChanged = effects.reduced ~= reduced
+				effects.soundEnabled, effects.reduced = effectsVolume > 0, reduced
+				if currentState and visualsChanged then effects:refreshHints(currentState, true) end
 			end, function(second)
 				effects:countdownTick(second)
 			end)
-			if progress then hud:setProgress(progress) end
+			if progress then applyAudioProgress(progress) hud:setProgress(progress) end
 			if pendingState then applyState(pendingState) pendingState = nil end
 			syncOverlay()
 		end)
 	elseif kind == "state" then
 		if data.phase ~= "lobby" then closeMuseum() end
+		updateMusicContext(data)
 		matchmaking:setLobby(data.phase == "lobby")
 		if hud then applyState(data) else pendingState = data end
 	elseif kind == "paint" and currentState and data == currentState.sessionId and type(row) == "number" and type(column) == "number" and type(lastColumn) == "number" then

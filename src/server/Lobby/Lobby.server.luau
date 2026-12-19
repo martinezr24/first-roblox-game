@@ -237,6 +237,10 @@ for _, player in ipairs(Players:GetPlayers()) do onPlayer(player) end
 
 event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	if player.Parent ~= Players or not requests:allow(player, action, value, clientSessionId) then return end
+	if action == "audioPreference" then
+		PlayerData.setAudio(player, value)
+		return
+	end
 	local session = localHost:get(player)
 	if action == "sync" then
 		PlayerData.sync(player)

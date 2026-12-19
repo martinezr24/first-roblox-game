@@ -14,6 +14,13 @@ local validates = {
 	soloStart = shortId, vote = shortId, ready = boolean,
 	select = function(value) return type(value) == "string" and #value == 1 end,
 	dismissTutorial = function(value) return value == "completed" or value == "skipped" end,
+	audioPreference = function(value)
+		if type(value) ~= "table" or (value.channel ~= "music" and value.channel ~= "effects")
+			or not finite(value.level) or value.level < 0 or value.level > 1
+			or not finite(value.requestId) or value.requestId < 1 or value.requestId % 1 ~= 0 or value.requestId > 2^31 - 1 then return false end
+		for key in pairs(value) do if key ~= "channel" and key ~= "level" and key ~= "requestId" then return false end end
+		return true
+	end,
 	choose = noValue, replay = noValue, cancelNext = noValue, leave = noValue, arenaReturn = noValue,
 }
 

@@ -46,7 +46,7 @@ local function timeText(seconds)
 	return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
 end
 
-function Museum.open(playerGui, entries, initial, onClose)
+function Museum.open(playerGui, entries, initial, onClose, onAudio)
 	local groups = Catalog.collections(entries)
 	local progress = initial or { loaded = false, completed = {}, status = "loading" }
 	local page, selection, scroll = 1, nil, Vector2.zero
@@ -58,12 +58,18 @@ function Museum.open(playerGui, entries, initial, onClose)
 	make("UISizeConstraint", { MaxSize = Vector2.new(760, 860) }, panel)
 	corner(panel, 18)
 	local title = Art.text(panel, "My Mosaic Museum", 32, BOLD)
-	title.Position, title.Size = UDim2.fromOffset(18, 8), UDim2.new(1, -84, 0, 44)
+	title.Position, title.Size = UDim2.fromOffset(18, 8), UDim2.new(1, if onAudio then -144 else -84, 0, 44)
 	title.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 32 }, title)
 	local close = Art.button(panel, "×")
 	close.Name, close.TextSize = "CloseMuseum", 26
 	close.Position, close.Size = UDim2.new(1, -56, 0, 8), UDim2.fromOffset(44, 44)
+	if onAudio then
+		local audio = Art.button(panel, "Audio")
+		audio.Name = "MuseumAudio"
+		audio.Position, audio.Size = UDim2.new(1, -118, 0, 8), UDim2.fromOffset(56, 44)
+		audio.Activated:Connect(onAudio)
+	end
 	local body = make("ScrollingFrame", {
 		Name = "Exhibits", Position = UDim2.fromOffset(8, 58), Size = UDim2.new(1, -16, 1, -68),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,

@@ -26,6 +26,17 @@ function Profile.read(value)
 	return value
 end
 
+-- Preferences are optional extensions to v1 profiles. A damaged preference
+-- record can fall back to a default without invalidating artwork progress.
+function Profile.audioPreference(profile, channel)
+	local record = profile and type(profile.audio) == "table" and profile.audio[channel]
+	if type(record) == "table" and validNumber(record.level) and record.level <= 1
+		and validNumber(record.changedAt) then
+		return record.level, record.changedAt
+	end
+	return nil, -math.huge
+end
+
 function Profile.merge(value, batch, now)
 	local previous = Profile.read(value)
 	local profile = table.clone(previous)
@@ -36,6 +47,14 @@ function Profile.merge(value, batch, now)
 		if timestamp >= cutoff then profile.receipts[token] = timestamp end
 	end
 	for _, result in ipairs(batch) do
+		if result.audioPreference then
+			local _, previousTime = Profile.audioPreference(profile, result.audioPreference)
+			if result.changedAt > previousTime then
+				profile.audio = if type(profile.audio) == "table" then table.clone(profile.audio) else {}
+				profile.audio[result.audioPreference] = { level = result.level, changedAt = result.changedAt }
+			end
+			continue
+		end
 		if result.funnelStep then
 			if (profile.alphaStep or not next(profile.puzzles)) and result.funnelStep == (profile.alphaStep or 0) + 1 then
 				profile.alphaStep = result.funnelStep

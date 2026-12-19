@@ -3,7 +3,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local settings = require(script.Parent.PlaceConfig)
 local Profile = require(script.Parent.ProgressProfile)
-local Catalog = require(game:GetService("ReplicatedStorage").Shared.PuzzleCatalog)
+local shared = game:GetService("ReplicatedStorage").Shared
+local Catalog = require(shared.PuzzleCatalog)
+local AudioConfig = require(shared.AudioConfig)
 local PlayerData = {}
 
 local studio = RunService:IsStudio()
@@ -45,7 +47,7 @@ function PlayerData.pending(player)
 	local state = states[player.UserId]
 	if state then
 		for _, item in ipairs(state.pending) do
-			if not item.funnelStep then return true end
+			if not item.funnelStep and not item.audioPreference then return true end
 		end
 	end
 	return false
@@ -61,11 +63,30 @@ function PlayerData.pendingCompletion(player)
 	return false
 end
 
+local function audioLevel(state, channel)
+	local level, changedAt = Profile.audioPreference(state.profile, channel)
+	for _, item in ipairs(state.pending) do
+		if item.audioPreference == channel and item.changedAt > changedAt then
+			level, changedAt = item.level, item.changedAt
+		end
+	end
+	return level or (if channel == "music" then AudioConfig.DefaultMusicVolume else AudioConfig.DefaultEffectsVolume), changedAt
+end
+
+function PlayerData.pendingAudio(player)
+	local state = states[player.UserId]
+	if state then
+		for _, item in ipairs(state.pending) do if item.audioPreference then return true end end
+	end
+	return false
+end
+
 local function publish(state)
 	local player = state.player
 	if not player or player.Parent ~= Players then return end
-	local status = if state.failed then "retrying" elseif not state.profile then "loading"
-		elseif PlayerData.pending(player) then "saving" else "ready"
+	local progressionPending = PlayerData.pending(player)
+	local status = if state.failed and (not state.profile or progressionPending) then "retrying" elseif not state.profile then "loading"
+		elseif progressionPending then "saving" else "ready"
 	local completed = {}
 	if state.profile then
 		for id, record in pairs(state.profile.puzzles) do
@@ -80,6 +101,8 @@ local function publish(state)
 		showTutorial = state.profile ~= nil and not state.profile.tutorialDismissed
 			and not state.dismissRequested and next(state.profile.puzzles) == nil,
 		status = status, loaded = state.profile ~= nil, completed = completed, lastSave = state.lastSave,
+		audioPreferences = { music = audioLevel(state, "music"), effects = audioLevel(state, "effects") },
+		audioAck = state.audioAck,
 	})
 end
 
@@ -116,7 +139,7 @@ local function run(state)
 					end
 					continue
 				end
-				if saved.dismissTutorial then continue end
+				if saved.dismissTutorial or saved.audioPreference then continue end
 				local first = result.puzzles[saved.puzzleId].discoveryToken == saved.token
 				Analytics.event(state.player, if first then "ArtworkAdded" else "ArtworkRepeated", saved.mode, 1, saved.puzzleId)
 				if result.puzzles[saved.puzzleId].collectionFinishToken == saved.token then
@@ -162,6 +185,7 @@ local function join(player)
 		states[userId] = state
 	end
 	state.player = player
+	state.audioAck = {}
 	state.deadline = nil
 	schedule(state)
 end
@@ -235,6 +259,28 @@ end
 function PlayerData.sync(player)
 	local state = states[player.UserId]
 	if state and state.player == player then publish(state) end
+end
+
+-- Only the owning player can request a bounded volume preference. The server
+-- supplies the timestamp, and UpdateAsync merges independent channels.
+function PlayerData.setAudio(player, value)
+	local state = states[player.UserId]
+	if closing or not state or state.player ~= player then return end
+	local channel, level, requestId = value.channel, value.level, value.requestId
+	if channel ~= "music" and channel ~= "effects" then return end
+	if type(level) ~= "number" or not (level >= 0 and level <= 1) then return end
+	if type(requestId) ~= "number" or requestId % 1 ~= 0 or requestId < 1 or requestId > 2^31 - 1 or requestId < (state.audioAck[channel] or 0) then return end
+	if requestId == state.audioAck[channel] then publish(state) return end
+	state.audioAck[channel] = requestId
+	local currentLevel, changedAt = audioLevel(state, channel)
+	if not state.profile or currentLevel ~= level then
+		table.insert(state.pending, {
+			audioPreference = channel, level = level, timestamp = os.time(),
+			changedAt = math.max(workspace:GetServerTimeNow(), changedAt + 0.000001),
+		})
+		schedule(state)
+	end
+	publish(state)
 end
 
 -- This one-way preference shares the retry worker and cannot grant artwork.

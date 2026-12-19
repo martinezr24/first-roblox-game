@@ -273,7 +273,7 @@ Use Studio's Move tool and Properties panel during Play to preview changes. To k
 - `src/server/Infrastructure/`: deployment settings, ephemeral handoff records, and teleport tracking.
 - `src/client/`: responsive `PuzzleGallery.luau`, camera, local presentation and settings. Gallery cards are a view of catalog entries and definitions; their thumbnails merge adjacent same-color pixels into rectangles to limit UI objects.
 
-The paint sound uses Roblox's bundled `rbxasset://sounds/volume_slider.ogg`; sparkles use `rbxasset://textures/particles/sparkles_main.dds`. No third-party asset upload is required. If a target client does not provide a built-in resource, replace its path in `MosaicEffects.luau` with an asset you have permission to use and which the experience can access. Settings are local and reset when the client closes. Effects never decide whether a tile is painted.
+The paint sound uses Roblox's bundled `rbxasset://sounds/volume_slider.ogg`; sparkles use `rbxasset://textures/particles/sparkles_main.dds`. No third-party asset upload is required. If a target client does not provide a built-in resource, replace its path in `MosaicEffects.luau` with an asset you have permission to use and which the experience can access. Background music and SFX volume preferences save with the player profile. Visual effect reduction remains session-local. The five music playlists are configured in `src/shared/AudioConfig.luau` and ship empty until approved playable assets are available. See [audio configuration and testing](docs/AUDIO.md). Effects never decide whether a tile is painted.
 
 
 ## Publish the closed alpha from Terminal

@@ -4,7 +4,9 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local PuzzleGallery = require(script.Parent:WaitForChild("PuzzleGallery"))
 local Art = require(script.Parent:WaitForChild("ArtworkUI"))
-local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
+local shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
+local AudioConfig = require(shared:WaitForChild("AudioConfig"))
 local HUD = {}
 local CORAL, SKY = Color3.fromRGB(199, 101, 123), Color3.fromRGB(74, 141, 184)
 local INK, PAPER = Color3.fromRGB(70, 68, 78), Color3.fromRGB(255, 252, 247)
@@ -54,22 +56,36 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	countdown.Visible = false
 	countdown.Name = "GetReadyCountdown"
 	round(countdown, 18)
-	local soundButton = button(panel, "Sound: on", UDim2.new(0, 14, 1, -36), UDim2.new(0.5, -18, 0, 27)) soundButton.TextSize = 11
+	local musicButton = button(panel, "Music: 25%", UDim2.new(), UDim2.new()) musicButton.Name, musicButton.TextSize = "MusicVolume", 11
+	local soundButton = button(panel, "SFX: 100%", UDim2.new(0, 14, 1, -36), UDim2.new(0.5, -18, 0, 27)) soundButton.Name, soundButton.TextSize = "EffectsVolume", 11
 	local effectsButton = button(panel, "Effects: full", UDim2.new(0.5, 4, 1, -36), UDim2.new(0.5, -18, 0, 27)) effectsButton.TextSize = 11
 	local arenaReturn = button(gui, "Return to plaza", UDim2.new(0.5, 0, 0, 162), UDim2.fromOffset(230, 44))
 	arenaReturn.AnchorPoint = Vector2.new(0.5, 0)
 	arenaReturn.Visible = false
 	arenaReturn.Activated:Connect(function() onAction("arenaReturn") end)
 	local confetti = make("Frame", { Name = "LocalConfetti", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Active = false }, gui)
-	local soundEnabled, reduced = true, false
-	local function settingsChanged()
-		soundButton.Text = if soundEnabled then "Sound: on" else "Sound: off"
+	local musicVolume, effectsVolume, reduced = AudioConfig.DefaultMusicVolume, AudioConfig.DefaultEffectsVolume, false
+	local function settingsChanged(channel)
+		musicButton.Text = string.format("Music: %d%%", math.floor(musicVolume * 100 + 0.5))
+		soundButton.Text = string.format("SFX: %d%%", math.floor(effectsVolume * 100 + 0.5))
 		effectsButton.Text = if reduced then "Effects: reduced" else "Effects: full"
 		if reduced then confetti:ClearAllChildren() end
-		onSettings(soundEnabled, reduced)
+		onSettings(musicVolume, effectsVolume, reduced, channel)
 	end
-	soundButton.Activated:Connect(function() soundEnabled = not soundEnabled settingsChanged() end)
+	local function nextVolume(value)
+		for _, level in ipairs(AudioConfig.VolumeSteps) do if level > value then return level end end
+		return AudioConfig.VolumeSteps[1]
+	end
+	musicButton.Activated:Connect(function() musicVolume = nextVolume(musicVolume) settingsChanged("music") end)
+	soundButton.Activated:Connect(function() effectsVolume = nextVolume(effectsVolume) settingsChanged("effects") end)
 	effectsButton.Activated:Connect(function() reduced = not reduced settingsChanged() end)
+	local function layoutAudio(parent, yScale, yOffset, height)
+		for index, control in ipairs({ musicButton, soundButton, effectsButton }) do
+			control.Parent = parent
+			control.Position = UDim2.new((index - 1) / 3, if index == 1 then 6 else 2, yScale, yOffset)
+			control.Size = UDim2.new(1 / 3, -8, 0, height)
+		end
+	end
 	local bottom = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.new(0.82, 0, 0, 104), BackgroundColor3 = PAPER, BackgroundTransparency = 0.06, BorderSizePixel = 0 }, gui)
 	make("UISizeConstraint", { MaxSize = Vector2.new(400, 104) }, bottom) round(bottom, 14)
 	local palette = make("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1 }, bottom)
@@ -155,7 +171,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		tickKey, tickSecond = key, second
 		if onCountdownTick then onCountdownTick(second) end
 	end
-	local resultsOpen, optionsOpen, overlayOpen = false, false, false
+	local resultsOpen, optionsOpen, overlayOpen, museumAudioOpen = false, false, false, false
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
 	local saveStatus = label(results, UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21), "", Enum.Font.Gotham, 12)
@@ -177,9 +193,16 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		drawer.Visible = options.Visible and optionsOpen and panel.Visible and not overlayOpen
 		options.Text = if optionsOpen then "Close" else "Options"
 		local waiting = current.phase == "arenaWait"
-		soundButton.Visible, effectsButton.Visible = not waiting, not waiting
+		musicButton.Visible, soundButton.Visible, effectsButton.Visible = not waiting, not waiting, not waiting
 		message.TextWrapped = waiting
 		message.TextTruncate = if waiting then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
+		if museumAudioOpen and lobby then
+			drawer.Visible = true
+			drawer.Position, drawer.Size = UDim2.new(0.5, 0, 0, 64), UDim2.fromOffset(math.min(340, math.max(200, gui.AbsoluteSize.X - 20)), 50)
+			layoutAudio(drawer, 0, 5, 40)
+			change.Visible, leaveGame.Visible = false, false
+			return
+		end
 		if waiting then
 			panel.Size = UDim2.new(0.9, 0, 0, 70)
 			panel.Position = UDim2.new(0.5, 0, 0, 4)
@@ -204,9 +227,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 				item.base.Position, item.base.Size = UDim2.new((index - 1) / 2, if index == 1 then 8 else 4, 0, 62), UDim2.new(0.5, -12, 0, 5)
 			end
 			drawer.Position, drawer.Size = UDim2.new(0.5, 0, 0, 80), UDim2.fromOffset(width, 90)
-			soundButton.Parent, effectsButton.Parent = drawer, drawer
-			soundButton.Position, effectsButton.Position = UDim2.fromOffset(6, 5), UDim2.new(0.5, 3, 0, 5)
-			soundButton.Size, effectsButton.Size = UDim2.new(0.5, -9, 0, 38), UDim2.new(0.5, -9, 0, 38)
+			layoutAudio(drawer, 0, 5, 38)
 			change.Parent, leaveGame.Parent = drawer, drawer
 			change.Visible = false
 			leaveGame.Position, leaveGame.Size, leaveGame.Visible = UDim2.fromOffset(6, 47), UDim2.new(1, -12, 0, 38), playing
@@ -240,9 +261,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			track.Visible = playing
 			drawer.Position = UDim2.new(0.5, 0, 0, height + 8)
 			drawer.Size = UDim2.fromOffset(math.min(300, math.max(200, gui.AbsoluteSize.X - 20)), if playing then 90 else 48)
-			soundButton.Parent, effectsButton.Parent = drawer, drawer
-			soundButton.Position, effectsButton.Position = UDim2.fromOffset(6, 5), UDim2.new(0.5, 3, 0, 5)
-			soundButton.Size, effectsButton.Size = UDim2.new(0.5, -9, 0, 38), UDim2.new(0.5, -9, 0, 38)
+			layoutAudio(drawer, 0, 5, 38)
 			change.Parent, leaveGame.Parent = drawer, drawer
 			change.Position, leaveGame.Position = UDim2.fromOffset(6, 47), UDim2.new(0.5, 3, 0, 47)
 			change.Size, leaveGame.Size = UDim2.new(0.5, -9, 0, 38), UDim2.new(0.5, -9, 0, 38)
@@ -261,9 +280,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			individual.Position, individual.Size, individual.Visible, individual.TextSize = UDim2.fromOffset(14, 66), UDim2.new(1, -28, 0, 18), true, 12
 			individual.TextXAlignment = Enum.TextXAlignment.Left
 			track.Position, track.Size = UDim2.fromOffset(14, 92), UDim2.new(1, -28, 0, 9)
-			soundButton.Parent, effectsButton.Parent = panel, panel
-			soundButton.Position, effectsButton.Position = UDim2.new(0, 14, 1, -36), UDim2.new(0.5, 4, 1, -36)
-			soundButton.Size, effectsButton.Size = UDim2.new(0.5, -18, 0, 27), UDim2.new(0.5, -18, 0, 27)
+			layoutAudio(panel, 1, -36, 27)
 			change.Parent, leaveGame.Parent = bottom, bottom
 			change.Position, change.Size = UDim2.fromOffset(8, 65), UDim2.new(0.5, -12, 0, 30)
 			bottom.Size = UDim2.new(0.82, 0, 0, 104)
@@ -349,6 +366,15 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	end
 	saveStatus.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 13 }, saveStatus)
+	function api:setAudioPreferences(preferences)
+		musicVolume, effectsVolume = preferences.music, preferences.effects
+		settingsChanged()
+	end
+	function api:setMuseumAudioOpen(value)
+		museumAudioOpen = value
+		gui.DisplayOrder = if value then 9 else 0
+		layoutHud()
+	end
 	function api:setProgress(data)
 		savedProgress = data
 		gallery:setProgress(data)

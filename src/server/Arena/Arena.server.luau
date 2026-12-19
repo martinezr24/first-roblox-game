@@ -84,7 +84,7 @@ local function returnGroup(members, message, context)
 	-- Give a just-finished round time to reach the store before the lobby reads it.
 	local deadline = os.clock() + 6
 	for _, player in ipairs(members) do
-		while PlayerData.pending(player) and os.clock() < deadline do task.wait(0.1) end
+		while (PlayerData.pending(player) or PlayerData.pendingAudio(player)) and os.clock() < deadline do task.wait(0.1) end
 	end
 	for index = #members, 1, -1 do
 		if members[index].Parent ~= Players then table.remove(members, index) end
@@ -241,6 +241,10 @@ local function admit(player)
 		return
 	end
 	admitted[player] = true
+	if not preview then
+		task.delay(8, PlayerData.refresh, player)
+		task.delay(32, PlayerData.refresh, player)
+	end
 	player.RespawnLocation = arenaSpawn
 	local function positionArrival(character)
 		if character:WaitForChild("HumanoidRootPart", 10) and player.Character == character and admitted[player] then
@@ -321,6 +325,10 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 event.OnServerEvent:Connect(function(player, action, value, sessionId)
 	if player.Parent ~= Players or not requests:allow(player, action, value, sessionId) then return end
+	if action == "audioPreference" then
+		PlayerData.setAudio(player, value)
+		return
+	end
 	local session = host:get(player)
 	if action == "sync" then
 		PlayerData.sync(player)
