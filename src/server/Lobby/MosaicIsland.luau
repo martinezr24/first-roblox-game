@@ -12,7 +12,8 @@ local DESTINATIONS = {
 }
 
 local function applyLighting()
-	Lighting.ClockTime = 14.1
+	Lighting.ClockTime = 15.35
+	Lighting.ColorShift_Top = Color3.fromRGB(18, 10, 3)
 	Lighting.Brightness = 2
 	Lighting.Ambient = Color3.fromRGB(138, 131, 151)
 	Lighting.OutdoorAmbient = Color3.fromRGB(167, 181, 192)
@@ -48,6 +49,13 @@ local function shoreline(parent)
 	end
 	local sea = Color3.fromRGB(104, 182, 216)
 	G.part(parent, "Ocean", Vector3.new(2000, 0.4, 1900), Vector3.new(180, 0, 0), sea)
+	-- Layer distant headlands behind the walkable shore.
+	for i, center in ipairs({Vector3.new(-125, -5, -112), Vector3.new(32, -7, -158), Vector3.new(136, -4, 82)}) do
+		local stone = Color3.fromRGB(148, 163, 182)
+		G.part(parent, "SeaBluff", Vector3.new(60, 28, 38), center, stone, false, Enum.PartType.Ball)
+		G.part(parent, "BluffMeadow", Vector3.new(51, 12, 32), center + Vector3.new(0, 9, 0), C.mint:Lerp(stone, 0.55), false, Enum.PartType.Ball)
+		G.part(parent, "BluffOutcrop", Vector3.new(22, 15, 20), center + Vector3.new(28, 2, i * 2), stone, false, Enum.PartType.Ball)
+	end
 	local shallowCenter = Vector3.new(-1, 0.25, 1)
 	local shallowWidth, shallowDepth = 212, 190
 	G.disc(parent, "ShallowWater", shallowCenter, shallowWidth, shallowDepth, 0.12, Color3.fromRGB(145, 214, 220))
@@ -94,7 +102,20 @@ local function plaza(parent)
 	G.disc(fountain, "PoolHighlight", Vector3.new(0, 6.50, 0), 11.9, 11.9, 0.04, Color3.fromRGB(159, 224, 224))
 	G.disc(fountain, "FountainStem", Vector3.new(0, 7.45, 0), 2.2, 2.2, 2.4, C.cream)
 	G.disc(fountain, "UpperBasin", Vector3.new(0, 8.75, 0), 6.5, 6.5, 0.55, C.rose)
-	G.disc(fountain, "UpperPool", Vector3.new(0, 9.06, 0), 5.7, 5.7, 0.08, C.blue)
+	local pool = G.disc(fountain, "UpperPool", Vector3.new(0, 9.06, 0), 5.7, 5.7, 0.08, C.blue)
+	local nozzle = Instance.new("Attachment")
+	nozzle.Parent = pool
+	nozzle.WorldCFrame = CFrame.new(pool.Position + Vector3.new(0, 0.25, 0))
+	local spray = Instance.new("ParticleEmitter")
+	spray.Name, spray.Enabled = "PorcelainSpray", false
+	spray.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	spray.Color = ColorSequence.new(C.blue, C.cream)
+	spray.Size = NumberSequence.new(0.22, 0.06)
+	spray.Rate, spray.Lifetime = 7, NumberRange.new(0.8, 1.1)
+	spray.Speed, spray.Acceleration = NumberRange.new(6, 8), Vector3.new(0, -14, 0)
+	spray.SpreadAngle = Vector2.new(22, 22)
+	spray.Parent = nozzle
+	spray:AddTag("MosaicLobbySpray")
 	for i = 0, 7 do
 		local angle = i * math.pi / 4
 		local x, z = math.cos(angle), math.sin(angle)
@@ -202,7 +223,7 @@ local function decorate(parent, artwork)
 		local p = Vector3.new(x, 5, 24)
 		local base = CFrame.lookAt(p, Vector3.new(0, p.Y, 11))
 		local side = math.sign(x)
-		Decor.easel(art, base, artwork[index], 1.6)
+		Decor.easel(art, base, artwork[index + 2], 1.6)
 		Decor.brush(art, base * CFrame.new(side * 3.8, 0, 0) * CFrame.Angles(0, 0, -side * 0.32), 0.72, flowers[index])
 		Decor.bucket(art, (base * CFrame.new(-side * 4.8, 0, 0)).Position, 1.05, flowers[index])
 	end
@@ -215,7 +236,8 @@ function Island.create()
 	plaza(G.group(model, "FountainPlaza"))
 	local prompt = duoLandmark(G.group(model, "ClassicDuo"), paths)
 	local puzzles = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Puzzles")
-	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")) }
+	local artwork = { require(puzzles:WaitForChild("Axolotl")), require(puzzles:WaitForChild("SweetBerry")),
+		require(puzzles:WaitForChild("PocketBunny")), require(puzzles:WaitForChild("BerryDonut")) }
 	local soloPrompt, battlePrompt, museumPrompt, areas = secondaryDestinations(G.group(model, "Destinations"), paths, artwork)
 	decorate(G.group(model, "GardenDecor"), artwork)
 	applyLighting()

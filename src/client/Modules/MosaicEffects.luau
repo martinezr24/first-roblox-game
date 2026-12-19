@@ -20,26 +20,64 @@ function Effects.new(soundGroup)
 		readySound.TimePosition = 0
 		readySound:Play()
 	end
+	local generation, phrase = 0, 0
+	local lastNote, note = -math.huge, 0
 	local completionKey
-	function self:complete(roundKey)
-		if completionKey == roundKey then return end
-		completionKey = roundKey
+	local function melody(notes, spacing)
+		phrase += 1
+		local token, binding = phrase, generation
 		if not self.soundEnabled then return end
-		-- Reuse the bundled paint sound at ascending pitches for a gentle finish.
-		for index, pitch in ipairs({ 0.82, 1.04, 1.28 }) do
-			task.delay((index - 1) * 0.16, function()
-				if completionKey ~= roundKey or not self.soundEnabled then return end
+		for index, pitch in ipairs(notes) do
+			task.delay((index - 1) * spacing, function()
+				if token ~= phrase or binding ~= generation or not self.soundEnabled then return end
 				completionSound.PlaybackSpeed = pitch
 				completionSound.TimePosition = 0
 				completionSound:Play()
 			end)
 		end
 	end
+	function self:milestone(halfway, battle)
+		melody(if halfway then {1, 1.25, 1.5} else {1.12, 1.5}, if battle then 0.085 else 0.14)
+	end
 	local random = Random.new()
 	local visuals = Instance.new("Folder")
 	visuals.Name, visuals.Parent = "LocalMosaicEffects", workspace
 	local tiles, numbers, puzzle, labelConnection
-	local generation = 0
+	local palette = {}
+	function self:complete(roundKey, battle, won, finishedCanvas)
+		if completionKey == roundKey then return end
+		completionKey = roundKey
+		if battle then
+			melody(if won then {1, 1.25, 1.5, 2} else {1.12, 1}, 0.11)
+		else
+			melody({0.84, 1.05, 1.26, 1.68}, 0.19)
+		end
+		if self.reduced or not finishedCanvas or self.boundRound ~= roundKey or not tiles then return end
+		-- Four pairs of colored inlays travel along the frame as the camera lifts.
+		-- The tile surfaces stay visible, including on rectangular canvases.
+		for band = 1, 4 do
+			local col = math.ceil((band - 0.5) * puzzle.width / 4)
+			for _, edge in ipairs({-1, 1}) do
+				local row = if edge == -1 then 1 else puzzle.height
+				local tile = tiles:FindFirstChild(string.format("Tile_%02d_%02d", row, col))
+				if tile then
+					local mark = Instance.new("Part")
+					mark.Name, mark.Anchored = "FrameInlay", true
+					mark.CanCollide, mark.CanQuery, mark.CanTouch, mark.CastShadow = false, false, false, false
+					mark.Color = puzzle.colors[(band - 1) % #puzzle.colors + 1].color
+					mark.Material, mark.Transparency = Enum.Material.SmoothPlastic, 0.22
+					mark.Size = Vector3.new(tile.Size.X * 0.55, 0.045, 0.45)
+					mark.CFrame = tile.CFrame * CFrame.new(0, tile.Size.Y / 2, edge * (tile.Size.Z / 2 + 0.48))
+					mark.Parent = visuals
+					local duration = if battle then 0.7 else 1.25
+					TweenService:Create(mark, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, band * 0.12), {
+						Size = Vector3.new(tile.Size.X * 1.5, 0.045, 0.45), Transparency = 1,
+					}):Play()
+					Debris:AddItem(mark, duration + 0.6)
+				end
+			end
+		end
+	end
 	function self:bind(board, definition, roundId)
 		generation += 1
 		local bindingGeneration = generation
@@ -52,6 +90,9 @@ function Effects.new(soundGroup)
 		if bindingGeneration ~= generation or not board.Parent or not newTiles or not newNumbers then return end
 		tiles, numbers = newTiles, newNumbers
 		puzzle = definition
+		table.clear(palette)
+		for _, entry in ipairs(definition.colors) do palette[entry.key] = entry.color end
+		lastNote, note = -math.huge, 0
 		self.boundRound = roundId
 		-- Number labels can arrive after the board itself on a slow client.
 		labelConnection = numbers.ChildAdded:Connect(function(label)
@@ -102,14 +143,18 @@ function Effects.new(soundGroup)
 			end
 		end
 	end
-	function self:paint(roundId, row, column)
+	function self:paint(roundId, row, column, battle)
 		if not tiles or not puzzle or self.boundRound ~= roundId then return end
 		local tile = tiles:FindFirstChild(string.format("Tile_%02d_%02d", row, column))
 		if not tile then return end
 		local number = numbers:FindFirstChild("Number_" .. ((row - 1) * puzzle.width + column))
 		setHint(number, false)
-		if self.soundEnabled then
-			sound.PlaybackSpeed = random:NextNumber(0.94, 1.06)
+		local ink = palette[puzzle.rows[row]:sub(column, column)] or tile.Color
+		local now = os.clock()
+		if self.soundEnabled and now - lastNote >= 0.075 then
+			note = if now - lastNote > 0.7 then 1 else note % 4 + 1
+			lastNote = now
+			sound.PlaybackSpeed = ({1, 1.125, 1.25, 1.5})[note] * (if battle then 1.08 else 0.93) * random:NextNumber(0.98, 1.02)
 			sound.TimePosition = 0
 			sound:Play()
 		end
@@ -119,11 +164,20 @@ function Effects.new(soundGroup)
 		local overlay = Instance.new("Part")
 		overlay.Name, overlay.Anchored = "LocalPaintBloom", true
 		overlay.CanCollide, overlay.CanTouch, overlay.CanQuery, overlay.CastShadow = false, false, false, false
-		overlay.Material, overlay.Color, overlay.Transparency = Enum.Material.Neon, Color3.fromRGB(255, 241, 234), 0.48
+		overlay.Material, overlay.Color, overlay.Transparency = Enum.Material.SmoothPlastic, ink:Lerp(Color3.new(1, 1, 1), 0.24), 0.18
 		overlay.Size = Vector3.new(tile.Size.X * 0.65, 0.03, tile.Size.Z * 0.65)
 		overlay.CFrame = tile.CFrame * CFrame.new(0, tile.Size.Y / 2 + 0.02, 0)
 		overlay.Parent = visuals
-		TweenService:Create(overlay, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(tile.Size.X, 0.03, tile.Size.Z), Transparency = 1 }):Play()
+		local base = overlay.CFrame
+		local rise = TweenService:Create(overlay, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = base * CFrame.new(0, 0.19, 0), Size = Vector3.new(tile.Size.X * 0.96, 0.09, tile.Size.Z * 0.96),
+		})
+		rise.Completed:Once(function()
+			if overlay.Parent then
+				TweenService:Create(overlay, TweenInfo.new(0.20), { CFrame = base, Transparency = 1 }):Play()
+			end
+		end)
+		rise:Play()
 		local attachment = Instance.new("Attachment") attachment.Parent = overlay
 		local particles = Instance.new("ParticleEmitter")
 		particles.Texture, particles.Rate = "rbxasset://textures/particles/sparkles_main.dds", 0
@@ -131,7 +185,8 @@ function Effects.new(soundGroup)
 		particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
 		particles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 		particles.LightEmission, particles.Parent = 0.4, attachment
-		particles:Emit(5)
+		particles.Color = ColorSequence.new(ink, ink:Lerp(Color3.new(1, 1, 1), 0.4))
+		particles:Emit(if battle then 3 else 4)
 		Debris:AddItem(overlay, 0.65)
 		task.delay(0.65, function() if generation == currentGeneration then self.activeEffects -= 1 end end)
 	end

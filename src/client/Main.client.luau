@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
 local player = Players.LocalPlayer
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
@@ -27,6 +28,18 @@ local audioReady, museumAudioOpen = false, false
 local audioSequence, audioRequests = 0, {}
 local currentState, currentPuzzle, cameraTween
 local admiring, seat, revealId, loadingRound = false, 0, 0, nil
+local sprayEnabled = false
+local function setSpray(emitter)
+	emitter.Enabled = sprayEnabled
+	if not sprayEnabled then emitter:Clear() end
+end
+CollectionService:GetInstanceAddedSignal("MosaicLobbySpray"):Connect(setSpray)
+local function syncSpray()
+	local enabled = currentState ~= nil and currentState.phase == "lobby" and not effects.reduced
+	if enabled == sprayEnabled then return end
+	sprayEnabled = enabled
+	for _, emitter in ipairs(CollectionService:GetTagged("MosaicLobbySpray")) do setSpray(emitter) end
+end
 local function updateMusicContext(data)
 	if museum then audio:setContext("Museum")
 	elseif data then
@@ -98,19 +111,19 @@ local function admireCanvas(puzzle, refit)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
 	local target = CFrame.lookAt(center + Vector3.new(0, distance, 0), center, Vector3.new(0, 0, -1))
-	if refit then
+	if refit or effects.reduced then
 		if cameraTween then cameraTween:Cancel() cameraTween = nil end
 		camera.CFrame = target
 		return
 	end
-	cameraTween = TweenService:Create(camera, TweenInfo.new(if effects.reduced then 0.5 else 2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+	cameraTween = TweenService:Create(camera, TweenInfo.new(if currentState.mode == "MosaicBattle" then 1.45 else 2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
 		CFrame = target,
 	})
 	cameraTween:Play()
 end
 if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-		if admiring and currentState and currentState.mode == "ClassicDuo" and currentState.phase == "complete" then
+		if admiring and currentState and currentState.phase == "complete" then
 			admireCanvas(currentPuzzle, true)
 		end
 	end)
@@ -159,6 +172,7 @@ end)
 local function applyState(data)
 		local previous = currentState
 		currentState, currentPuzzle, seat = data, Catalog.get(data.puzzleId), data.seat
+		syncSpray()
 		if previous and previous.sessionId ~= data.sessionId then
 			revealId += 1
 			restoreCamera()
@@ -173,12 +187,27 @@ local function applyState(data)
 		elseif currentPuzzle then
 			bindBoard(data, currentPuzzle)
 			effects:refreshHints(data)
+			if previous and previous.phase == "playing" and data.phase == "playing"
+				and previous.sessionId == data.sessionId and previous.roundId == data.roundId and data.completed > previous.completed then
+				local halfway = previous.completed * 2 < data.total and data.completed * 2 >= data.total
+				local finishedColor
+				for _, entry in ipairs(currentPuzzle.colors) do
+					if previous.remaining[entry.key] and previous.remaining[entry.key] > 0 and data.remaining[entry.key] == 0 then
+						finishedColor = entry.key
+						break
+					end
+				end
+				if halfway or finishedColor then
+					effects:milestone(halfway, data.mode == "MosaicBattle")
+					hud:milestone(halfway, finishedColor, data.team)
+				end
+			end
 			if data.phase == "complete" and seat ~= 0 and (not previous or previous.phase ~= "complete" or previous.roundId ~= data.roundId or previous.sessionId ~= data.sessionId or previous.seat == 0) then
 				revealId += 1
 				local token = revealId
 				hud:setReveal(true)
 				admireCanvas(currentPuzzle)
-				if data.mode == "ClassicDuo" then effects:complete(tostring(data.sessionId) .. ":" .. tostring(data.roundId)) end
+				effects:complete(tostring(data.sessionId) .. ":" .. tostring(data.roundId), data.mode == "MosaicBattle", data.winner == data.team, data.completed == data.total)
 				task.delay(if effects.reduced then 1.2 else 3.2, function()
 					if token == revealId and currentState and currentState.phase == "complete" then hud:setReveal(false) end
 				end)
@@ -231,7 +260,10 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 				audio:setVolumes(if audioReady then musicVolume else 0, effectsVolume)
 				local visualsChanged = effects.reduced ~= reduced
 				effects.soundEnabled, effects.reduced = effectsVolume > 0, reduced
-				if currentState and visualsChanged then effects:refreshHints(currentState, true) end
+				if currentState and visualsChanged then
+					syncSpray()
+					effects:refreshHints(currentState, true)
+				end
 			end, function(second)
 				effects:countdownTick(second)
 			end)
@@ -245,7 +277,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 		matchmaking:setLobby(data.phase == "lobby")
 		if hud then applyState(data) else pendingState = data end
 	elseif kind == "paint" and currentState and data == currentState.sessionId and type(row) == "number" and type(column) == "number" and type(lastColumn) == "number" then
-		effects:paint(tostring(data) .. ":" .. tostring(row), column, lastColumn)
+		effects:paint(tostring(data) .. ":" .. tostring(row), column, lastColumn, currentState.mode == "MosaicBattle")
 	end
 end)
 event:FireServer("sync")

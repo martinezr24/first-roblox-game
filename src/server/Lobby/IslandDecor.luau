@@ -7,7 +7,7 @@ function Decor.tree(parent, p, color, scale)
 		return G.part(parent, name, size * scale, p + offset * scale, tint, false, shape)
 	end
 	piece("Trunk", Vector3.new(1.5, 6, 1.5), Vector3.new(0, 3, 0), C.wood)
-	piece("Crown", Vector3.new(8, 7, 7), Vector3.new(0, 7, 0), color, Enum.PartType.Ball)
+	piece("Crown", Vector3.new(8, 7, 7), Vector3.new(0, 7, 0), color, Enum.PartType.Ball).CastShadow = true
 	piece("NewGrowth", Vector3.new(5, 5, 5), Vector3.new(2.4, 8, -1.3), color:Lerp(C.cream, 0.18), Enum.PartType.Ball)
 end
 

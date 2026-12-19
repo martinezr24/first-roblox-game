@@ -152,14 +152,29 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	nextStatus.Name, nextStatus.Visible = "NextStatus", false
 	local artworkId
 	local random = Random.new()
-	local function celebrate(duo)
+	local function celebrate(winningTeam, puzzle)
 		if reduced then return end
-		local colors = { Color3.fromRGB(255, 186, 199), Color3.fromRGB(184, 157, 202), Color3.fromRGB(173, 207, 178), Color3.fromRGB(255, 225, 173) }
-		for i = 1, if duo then 10 else 18 do
-			local piece = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if duo then (if i % 2 == 0 then random:NextNumber(0.04, 0.2) else random:NextNumber(0.8, 0.96)) else random:NextNumber(0.1, 0.9), 0, -0.04, 0), Size = UDim2.fromOffset(random:NextInteger(4, 8), random:NextInteger(7, 12)), Rotation = random:NextInteger(-45, 45), BackgroundColor3 = colors[(i - 1) % #colors + 1], BorderSizePixel = 0, ZIndex = 4 }, confetti)
-			local duration = random:NextNumber(1.8, 2.8)
-			TweenService:Create(piece, TweenInfo.new(duration, Enum.EasingStyle.Sine), { Position = UDim2.new(random:NextNumber(0.05, 0.95), 0, 1.05, 0), Rotation = random:NextInteger(160, 400), BackgroundTransparency = 0.2 }):Play()
-			Debris:AddItem(piece, duration + 0.1)
+		local colors = {}
+		if winningTeam then
+			colors = { if winningTeam == 1 then CORAL else SKY, PAPER, Color3.fromRGB(255, 214, 152) }
+		else
+			for _, entry in ipairs(puzzle.colors) do table.insert(colors, entry.color) end
+		end
+		-- Two waves of paper tiles frame the reveal; the middle stays clear.
+		for i = 1, if winningTeam then 14 else 10 do
+			local side = if i % 2 == 0 then 1 else -1
+			local x = 0.5 + side * random:NextNumber(0.34, 0.48)
+			local piece = make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, -0.06),
+				Size = UDim2.fromOffset(6, if winningTeam then 12 else 6), Rotation = 45,
+				BackgroundColor3 = colors[(i - 1) % #colors + 1], BorderSizePixel = 0, ZIndex = 4,
+			}, confetti)
+			local duration = if winningTeam then 1.25 else 1.85
+			local delayTime = (i - 1) * 0.065
+			TweenService:Create(piece, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, delayTime), {
+				Position = UDim2.fromScale(x - side * 0.04, 0.88), Rotation = side * 165, BackgroundTransparency = 1,
+			}):Play()
+			Debris:AddItem(piece, duration + delayTime + 0.1)
 		end
 	end
 	local current, currentPuzzle, paletteId, displayedRound = nil, nil, nil, nil
@@ -174,6 +189,37 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	local resultsOpen, optionsOpen, overlayOpen, museumAudioOpen = false, false, false, false
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
+	-- Pulse only the existing control surface so layout and touch targets stay fixed.
+	local function glint(control)
+		if reduced or not control or control:FindFirstChild("InkGlint") then return end
+		local light = make("Frame", {
+			Name = "InkGlint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER,
+			BackgroundTransparency = 0.7, BorderSizePixel = 0, Active = false, ZIndex = control.ZIndex + 1,
+		}, control)
+		round(light, 7)
+		TweenService:Create(light, TweenInfo.new(0.28), { BackgroundTransparency = 1 }):Play()
+		Debris:AddItem(light, 0.31)
+	end
+	function api:milestone(halfway, key, team)
+		if halfway then glint(if team and battleTracks[team] then battleTracks[team].bar else fill) end
+		if key and buttons[key] then glint(buttons[key].button) end
+	end
+	for _, control in ipairs({options, viewResults, replay, choose, leaveResults}) do
+		control.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				glint(control)
+			end
+		end)
+	end
+	for _, sheet in ipairs({drawer, results, gallery.root}) do
+		local resting = sheet.BackgroundTransparency
+		sheet:GetPropertyChangedSignal("Visible"):Connect(function()
+			if sheet.Visible and not reduced then
+				sheet.BackgroundTransparency = math.min(1, resting + 0.22)
+				TweenService:Create(sheet, TweenInfo.new(0.14), { BackgroundTransparency = resting }):Play()
+			end
+		end)
+	end
 	local saveStatus = label(results, UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21), "", Enum.Font.Gotham, 12)
 	local savedProgress
 	local player = game:GetService("Players").LocalPlayer
@@ -190,14 +236,13 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		local lobby = current.phase == "lobby"
 		local teaching = skip.Visible and playing
 		options.Visible = (small or battle) and (playing or lobby) and not teaching
-		drawer.Visible = options.Visible and optionsOpen and panel.Visible and not overlayOpen
+		drawer.Visible = (museumAudioOpen and lobby) or (options.Visible and optionsOpen and panel.Visible and not overlayOpen)
 		options.Text = if optionsOpen then "Close" else "Options"
 		local waiting = current.phase == "arenaWait"
 		musicButton.Visible, soundButton.Visible, effectsButton.Visible = not waiting, not waiting, not waiting
 		message.TextWrapped = waiting
 		message.TextTruncate = if waiting then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
 		if museumAudioOpen and lobby then
-			drawer.Visible = true
 			drawer.Position, drawer.Size = UDim2.new(0.5, 0, 0, 64), UDim2.fromOffset(math.min(340, math.max(200, gui.AbsoluteSize.X - 20)), 50)
 			layoutAudio(drawer, 0, 5, 40)
 			change.Visible, leaveGame.Visible = false, false
@@ -572,6 +617,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		paletteId = id
 	end
 	function api:setReveal(value)
+		if reveal == value then return end
 		reveal = value
 		if current then self:update(current, currentPuzzle) end
 	end
@@ -622,7 +668,6 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		end
 		results.Visible = completed and not reveal and resultsOpen
 		viewResults.Visible = completed and not reveal and not resultsOpen
-		drawer.Visible = false
 		arenaReturn.Visible = data.phase == "arenaWait" and data.arenaButton ~= nil
 		arenaReturn.Text = data.arenaButton or "Return to plaza"
 		if data.phase == "arenaWait" then
@@ -721,7 +766,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			end
 			if displayedRound ~= roundKey then
 				displayedRound = roundKey
-				if not battleRound or won then celebrate(data.mode == "ClassicDuo") end
+				if puzzle and (not battleRound or won) then celebrate(if battleRound then data.team else nil, puzzle) end
 			end
 		elseif data.phase ~= "complete" then confetti:ClearAllChildren() end
 		layoutHud()
