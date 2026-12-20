@@ -69,6 +69,7 @@ function PaintingSession.new(config, origin, members, event)
 			completed = board and board.state.completed or 0, total = board and board.state.total or 0,
 			active = true, finished = self.phase == "complete", remaining = board and board.remaining or {},
 			roundStartedAt = startedAt, completionTime = completionTime or 0, scores = scores,
+			startPosition = seats[slot].spawn,
 			yourVote = seats[slot].vote, partnerVote = partnerSeat and partnerSeat.vote or "",
 			yourReady = seats[slot].ready, partnerReady = partnerSeat and partnerSeat.ready or false,
 			yourNext = seats[slot].nextChoice or "", partnerNext = partnerSeat and partnerSeat.nextChoice or "",
@@ -83,6 +84,7 @@ function PaintingSession.new(config, origin, members, event)
 		local root = seat.frozenRoot
 		if root and root.Parent then root.Anchored = seat.wasAnchored end
 		seat.frozenRoot, seat.wasAnchored = nil, nil
+		seat.clientReady = false
 	end
 	local function releaseAll()
 		for _, seat in ipairs(seats) do releaseSeat(seat) end
@@ -157,6 +159,7 @@ function PaintingSession.new(config, origin, members, event)
 			seat.nextChoice = nil
 			if solo then seat.vote = idValue end
 			seat.ignore = nil
+			seat.clientReady = false
 			lockAtStart(seat)
 		end
 		self:broadcast()
@@ -185,6 +188,14 @@ function PaintingSession.new(config, origin, members, event)
 	function self:action(player, action, value)
 		local slot = seatFor(player)
 		if not slot then return end
+		if action == "roundReady" then
+			local seat = seats[slot]
+			if self.phase == "preparing" and value.roundId == self.roundId and value.character == player.Character
+				and seat.frozenRoot and seat.frozenRoot == value.character:FindFirstChild("HumanoidRootPart") then
+				seat.clientReady = true
+			end
+			return
+		end
 		if action == "dismissTutorial" and self.phase == "playing" then
 			if PlayerData.dismissTutorial(player) then
 				local completed = value == "completed" and (contributions[player.UserId] or 0) > 0
@@ -258,7 +269,7 @@ function PaintingSession.new(config, origin, members, event)
 			local ready, changed = true, false
 			for _, seat in ipairs(seats) do
 				local valid, newRoot = lockAtStart(seat)
-				ready = ready and valid
+				ready = ready and valid and seat.clientReady == true
 				changed = changed or newRoot
 			end
 			if not ready then

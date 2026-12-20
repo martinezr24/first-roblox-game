@@ -12,6 +12,10 @@ local validates = {
 	browseFriends = noValue, queueJoin = noValue, queueCancel = noValue,
 	partyAccept = userId, partyDecline = userId, partyInvite = userId, partyLeave = noValue, partyPlay = function(value) return value == "ClassicDuo" or value == "MosaicBattle" end,
 	soloStart = shortId, vote = shortId, ready = boolean,
+	roundReady = function(value)
+		return type(value) == "table" and finite(value.roundId) and value.roundId >= 1
+			and value.roundId % 1 == 0 and typeof(value.character) == "Instance" and value.character:IsA("Model")
+	end,
 	select = function(value) return type(value) == "string" and #value == 1 end,
 	dismissTutorial = function(value) return value == "completed" or value == "skipped" end,
 	audioPreference = function(value)

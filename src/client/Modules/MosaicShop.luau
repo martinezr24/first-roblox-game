@@ -67,7 +67,7 @@ local function illustrate(swatch, item)
 end
 
 function Shop.open(parent, progress, close, action, reduced)
-	local gui = make("ScreenGui", {Name="MosaicShop", ResetOnSpawn=false, DisplayOrder=9}, parent)
+	local gui = make("ScreenGui", {Name="MosaicShop", ResetOnSpawn=false, DisplayOrder=9, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea=true}, parent)
 	local panel = make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.96,.96),BackgroundColor3=Theme.cream,BorderSizePixel=0},gui)
 	Art.corner(panel,Theme.radius.panel)
 	make("UIStroke",{Color=Theme.shadow,Transparency=.65,Thickness=2},panel)
@@ -123,12 +123,16 @@ function Shop.open(parent, progress, close, action, reduced)
 	local function hideDetail()
 		if stopPreview then stopPreview() stopPreview=nil end
 		if detail then detail:Destroy() detail=nil selected=nil end
+		panel.Visible=true
 	end
 	local function preview(item)
 		hideDetail()
 		selected=item
-		detail=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Theme.cream,BorderSizePixel=0,ZIndex=5,Active=true},panel)
+		-- Use a separate page so the storefront cannot overlap preview controls.
+		detail=make("Frame",{Name="ProductPreview",AnchorPoint=panel.AnchorPoint,Position=panel.Position,Size=panel.Size,BackgroundColor3=Theme.cream,BorderSizePixel=0,Active=true},gui)
 		Art.corner(detail,Theme.radius.panel)
+		make("UISizeConstraint",{MaxSize=Vector2.new(850,760)},detail)
+		make("UIStroke",{Color=Theme.shadow,Transparency=.65,Thickness=2},detail)
 		local back=Art.button(detail,"‹ Back")
 		back.Position,back.Size=UDim2.fromOffset(10,8),UDim2.fromOffset(88,42)
 		back.Activated:Connect(hideDetail)
@@ -143,7 +147,19 @@ function Shop.open(parent, progress, close, action, reduced)
 		local sample=make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.86,.9),BackgroundColor3=item.tint,BorderSizePixel=0},detailArt)
 		make("UIAspectRatioConstraint",{AspectRatio=1},sample)
 		Art.corner(sample,Theme.radius.card)
-		if item.collectionId or item.category=="Artwork frames" then illustrate(sample,item) else stopPreview=Preview.mount(sample,item,reduced) end
+		if item.collectionId or item.category=="Artwork frames" then
+			illustrate(sample,item)
+		else
+			local live=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1},sample)
+			local ok, cleanup=pcall(Preview.mount,live,item,reduced)
+			if ok then
+				stopPreview=cleanup
+			else
+				live:Destroy()
+				illustrate(sample,item)
+				warn("Live shop preview unavailable:",cleanup)
+			end
+		end
 		detailStatus=Art.text(detail,"",14,Theme.bold)
 		detailStatus.Position,detailStatus.Size=UDim2.new(0,16,1,-85),UDim2.new(1,-136,0,27)
 		local price,priceText=Drop.balance(detail,UDim2.new(1,-112,1,-90),UDim2.fromOffset(96,35))
@@ -162,6 +178,7 @@ function Shop.open(parent, progress, close, action, reduced)
 			TweenService:Create(scale,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
 		end
 		render()
+		panel.Visible=false
 	end
 	local function addTab(key,caption)
 		local tab=Art.button(tabs,caption)

@@ -11,7 +11,7 @@ local PlayerData = require(script.Parent.Parent.Infrastructure.PlayerData)
 local Battle = {}
 local MODE = "MosaicBattle"
 local COUNTDOWN = 3
-local ARRIVAL_LIMIT = 25
+local ARRIVAL_LIMIT = 45
 local WALK_SPEED = 16
 local ROTATION_SECONDS = 3600
 local teamSize = Modes.enabled[MODE].playersPerTeam
@@ -59,6 +59,7 @@ function Battle.new(config, origin, members, event)
 			if seat.frozenRoot.Parent then seat.frozenRoot.Anchored = seat.wasAnchored end
 			seat.frozenRoot = nil
 		end
+		seat.clientReady = false
 	end
 
 	local function restoreMovement(seat)
@@ -73,7 +74,10 @@ function Battle.new(config, origin, members, event)
 		local character = seat.player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0 then return false, false end
+		if not root or not humanoid or humanoid.Health <= 0 then
+			releaseRoot(seat)
+			return false, false
+		end
 		if seat.humanoid ~= humanoid then
 			restoreMovement(seat)
 			seat.humanoid, seat.originalSpeed = humanoid, humanoid.WalkSpeed
@@ -130,6 +134,7 @@ function Battle.new(config, origin, members, event)
 			arenaOrigin = team.origin, arenaName = team.world.instance.Name, puzzleId = puzzleId,
 			seat = seat.slot, team = seat.team, teams = totals, winner = winner, battleReason = reason, rewardEligible = seat.rewardEligible == true,
 			roundStartedAt = startedAt, roundLimit = roundLimit, completionTime = finalTime or 0,
+			startPosition = seat.spawn,
 			selected = seat.selected, allowedColors = team.board.palettes[seat.slot], remaining = team.board.remaining,
 			completed = state.completed, total = state.total, individual = seat.painted,
 			active = true, finished = self.phase == "complete", scores = scores,
@@ -167,6 +172,7 @@ function Battle.new(config, origin, members, event)
 			for _, seat in ipairs(team.seats) do
 				seat.selected, seat.painted, seat.rematch = team.board:nextColor(seat.slot), 0, false
 				seat.lastSelect, seat.rewardEligible = nil, false
+				seat.clientReady = false
 				prepare(seat, true)
 			end
 		end
@@ -197,6 +203,13 @@ function Battle.new(config, origin, members, event)
 	function self:action(player, action, value)
 		local seat = byPlayer[player]
 		if not seat or seat.left then return end
+		if action == "roundReady" then
+			if self.phase == "waiting" and value.roundId == self.roundId and value.character == player.Character
+				and seat.frozenRoot and seat.frozenRoot == value.character:FindFirstChild("HumanoidRootPart") then
+				seat.clientReady = true
+			end
+			return
+		end
 		if (self.phase == "playing" or self.phase == "countdown") and action == "select" then
 			if value ~= seat.selected and teams[seat.team].board:allows(seat.slot, value) and teams[seat.team].board.remaining[value] > 0 then
 				local now = os.clock()
@@ -233,7 +246,7 @@ function Battle.new(config, origin, members, event)
 			local ready, changed = true, false
 			for _, seat in ipairs(seats) do
 				local valid, newRoot = prepare(seat, false)
-				ready, changed = ready and valid, changed or newRoot
+				ready, changed = ready and valid and seat.clientReady == true, changed or newRoot
 			end
 			if not ready then
 				if now >= waitingUntil then

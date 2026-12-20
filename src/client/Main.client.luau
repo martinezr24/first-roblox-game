@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 local CollectionService = game:GetService("CollectionService")
 local player = Players.LocalPlayer
 local shared = ReplicatedStorage:WaitForChild("Shared")
@@ -108,10 +110,21 @@ local function admireCanvas(puzzle, refit)
 		or currentPuzzle ~= puzzle or seat == 0 then return end
 	local camera = workspace.CurrentCamera
 	if not camera then return end
-	local aspect = math.max(camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1), 0.2)
+	-- Reserve the safe bottom strip for Continue throughout the reveal.
+	-- Offset the focus toward that strip so the board sits in the remaining
+	-- viewport, including on short landscape displays.
+	local viewport = camera.ViewportSize
+	local insetTop, insetBottom = GuiService:GetGuiInset()
+	local left, right = insetTop.X + 8, insetBottom.X + 8
+	local top, bottom = insetTop.Y + 8, insetBottom.Y + 70
+	local usableWidth = math.max(32,viewport.X-left-right)
+	local usableHeight = math.max(32,viewport.Y-top-bottom)
 	local step = 64 / math.max(puzzle.width, puzzle.height)
-	local distance = math.max(puzzle.height * step / 2 + 6, (puzzle.width * step / 2 + 6) / aspect) / math.tan(math.rad(camera.FieldOfView / 2))
-	local center = currentState.arenaOrigin + Vector3.new(0, 5.9, 0)
+	local tangent = math.tan(math.rad(camera.FieldOfView/2))
+	local distance = math.max((puzzle.width*step/2+2.5)*viewport.Y/usableWidth,
+		(puzzle.height*step/2+2.5)*viewport.Y/usableHeight)/tangent
+	local unitsPerPixel = 2*distance*tangent/math.max(viewport.Y,1)
+	local center = currentState.arenaOrigin + Vector3.new((right-left)*unitsPerPixel/2,5.9,(bottom-top)*unitsPerPixel/2)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.Focus=CFrame.new(center)
@@ -121,10 +134,12 @@ local function admireCanvas(puzzle, refit)
 		camera.CFrame = target
 		return
 	end
-	cameraTween = TweenService:Create(camera, TweenInfo.new(if currentState.mode == "MosaicBattle" then 1.45 else 2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+	local duration = if currentState.mode=="MosaicBattle" then 1.45 else 1.65
+	cameraTween = TweenService:Create(camera, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
 		CFrame = target,
 	})
 	cameraTween:Play()
+	return duration
 end
 if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
@@ -169,6 +184,48 @@ local function bindBoard(data, definition)
 		if loadingRound == key then loadingRound = nil end
 	end)
 end
+-- The server may have spawned the avatar long before this client has received
+-- the board and mounted its HUD. Acknowledge readiness only after the actual
+-- camera, avatar and complete grid have been present for a short settling time.
+local readyKey, readyCharacter, readySince
+local lastReadyCheck, lastReadySend = 0, -math.huge
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	if now-lastReadyCheck < .2 then return end
+	lastReadyCheck = now
+	local state, puzzle = currentState, currentPuzzle
+	if not hud or not state or not puzzle or not state.startPosition
+		or (state.phase ~= "preparing" and state.phase ~= "waiting") then
+		readyKey, readyCharacter, readySince = nil, nil, nil
+		return
+	end
+	local key = tostring(state.sessionId)..":"..tostring(state.roundId)
+	local character = player.Character
+	if key ~= readyKey or character ~= readyCharacter then
+		readyKey, readyCharacter, readySince = key, character, nil
+		lastReadySend = -math.huge
+	end
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local camera = workspace.CurrentCamera
+	local arena = workspace:FindFirstChild(state.arenaName)
+	local board = arena and arena:FindFirstChild("Board_"..state.roundId)
+	local tiles = board and board:FindFirstChild("Tiles")
+	if effects.boundRound ~= key then bindBoard(state,puzzle) end
+	local ready = game:IsLoaded() and root and root.Anchored and humanoid and humanoid.Health > 0
+		and (root.Position-state.startPosition).Magnitude < 6
+		and camera and camera.CameraSubject == humanoid and camera.CameraType == Enum.CameraType.Custom
+		and tiles and #tiles:GetChildren() == puzzle.width*puzzle.height and effects.boundRound == key
+	if not ready then
+		readySince = nil
+		return
+	end
+	readySince = readySince or now
+	if now-readySince >= .85 and now-lastReadySend >= .8 then
+		lastReadySend = now
+		event:FireServer("roundReady", {roundId=state.roundId, character=character}, state.sessionId)
+	end
+end)
 player.CharacterAdded:Connect(function(character)
 	closeMuseum()
 	closeShop()
@@ -220,10 +277,13 @@ local function applyState(data)
 				revealId += 1
 				local token = revealId
 				hud:setReveal(true)
-				admireCanvas(currentPuzzle)
 				effects:complete(tostring(data.sessionId) .. ":" .. tostring(data.roundId), data.mode == "MosaicBattle", data.winner == data.team, data.completed == data.total)
-				task.delay(if effects.reduced then 1.4 else if data.mode=="MosaicBattle" then 3.1 else 4.0, function()
-					if token == revealId and currentState and currentState.phase == "complete" then hud:finishReveal() end
+				task.delay(if effects.reduced then 0 else .55,function()
+					if token~=revealId or not currentState or currentState.phase~="complete" then return end
+					local travel=admireCanvas(currentPuzzle) or 0
+					task.delay(travel+3,function()
+						if token==revealId and currentState and currentState.phase=="complete" then hud:finishReveal() end
+					end)
 				end)
 			elseif data.phase ~= "complete" or seat == 0 then
 				revealId += 1
@@ -241,7 +301,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 		local reward = data.economy and data.economy.reward
 		if progress and progress.loaded and old and reward and reward.amount > 0 and (not old.reward or old.reward.token ~= reward.token)
 			and data.economy.balance > old.balance and hud then
-			hud:reward(reward.amount, data.economy.balance)
+			hud:reward(reward.amount, data.economy.balance, reward.token)
 			if currentState and currentState.phase=="lobby" then effects:reward() end
 		end
 		if progress and progress.loaded and old and data.economy and shop then
