@@ -1,4 +1,6 @@
 local MosaicWorld = {}
+local Environments = require(game:GetService("ReplicatedStorage").Shared.PaintingEnvironments)
+local Scenery = require(script.Parent.ArenaScenery)
 local TOP, CANVAS = 5, 64
 local function part(name, size, position, color, parent)
 	local object = Instance.new("Part")
@@ -63,9 +65,10 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 	local function part(name, size, position, color, parent)
 		return makePart(name, size, position + origin, color, parent)
 	end
-	part("Garden", if battleTeam then Vector3.new(80, 4, 106) else Vector3.new(120, 4, 120), Vector3.new(0, TOP - 2, 0), Color3.fromRGB(198, 220, 195), world)
+	local garden = part("Garden", if battleTeam then Vector3.new(80, 4, 106) else Vector3.new(120, 4, 120), Vector3.new(0, TOP - 2, 0), Color3.fromRGB(198, 220, 195), world)
+	garden.Material = Enum.Material.Grass
 	local canvasFrame = part("CanvasFrame", Vector3.new(CANVAS + 3, 0.5, CANVAS + 3), Vector3.new(0, TOP + 0.25, 0), if battleTeam == 1 then Color3.fromRGB(224, 153, 159) elseif battleTeam == 2 then Color3.fromRGB(137, 187, 219) else Color3.fromRGB(192, 169, 149), world)
-	for _, x in ipairs(if battleTeam then { if battleTeam == 1 then -37 else 37 } else {-49, 49}) do
+	for _, x in ipairs(if battleTeam then { if battleTeam == 1 then -37 else 37 } else {}) do
 		for _, z in ipairs({-47, 0, 47}) do
 			part("TreeTrunk", Vector3.new(2, 6, 2), Vector3.new(x, TOP + 3, z), Color3.fromRGB(177, 143, 122), world)
 			local crown = part("TreeCrown", Vector3.new(8, 8, 8), Vector3.new(x, TOP + 9, z), Color3.fromRGB(173, 207, 178), world)
@@ -96,6 +99,15 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 	else
 		enclose(world, origin, 120, 120)
 	end
+	local scenery = Scenery.build(world, origin, TOP, battleTeam)
+	function self:setEnvironment(id, frameTint)
+		local key, theme = Environments.resolve(id, battleTeam ~= nil)
+		world:SetAttribute("MosaicEnvironment", key)
+		garden.Color = theme.ground
+		if not battleTeam then canvasFrame.Color = frameTint or theme.frame end
+		Scenery.apply(scenery, theme)
+	end
+	self:setEnvironment(nil)
 	self.spawnPosition = origin + Vector3.new(0, TOP + 4, 43)
 
 	function self:isOutside(position)

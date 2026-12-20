@@ -147,14 +147,19 @@ local function run(state)
 					end
 					continue
 				end
-				if saved.dismissTutorial or saved.audioPreference or saved.shop or saved.battle then continue end
+				if saved.dismissTutorial or saved.audioPreference or saved.shop then continue end
+				if saved.battle then
+					state.lastSave = {sessionId = saved.sessionId, roundId = saved.roundId, battle = true,
+						reward = result.receiptRewards[saved.token] or 0}
+					continue
+				end
 				local first = result.puzzles[saved.puzzleId].discoveryToken == saved.token
 				Analytics.event(state.player, if first then "ArtworkAdded" else "ArtworkRepeated", saved.mode, 1, saved.puzzleId)
 				if result.puzzles[saved.puzzleId].collectionFinishToken == saved.token then
 					Analytics.event(state.player, "CollectionCompleted", saved.mode, 1, saved.puzzleId)
 				end
 				state.lastSave = {
-					sessionId = saved.sessionId, roundId = saved.roundId,
+					sessionId = saved.sessionId, roundId = saved.roundId, reward = result.receiptRewards[saved.token] or 0,
 					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
 					collectionComplete = result.puzzles[saved.puzzleId].collectionFinishToken == saved.token,
 					personalBest = result.puzzles[saved.puzzleId].bestTokens ~= nil and result.puzzles[saved.puzzleId].bestTokens[saved.mode] == saved.token,
@@ -342,9 +347,11 @@ function PlayerData.battle(session, player, puzzleId, seconds, won, finished, ti
 	local state = states[player.UserId]
 	if closing or not state or state.player ~= player or tiles < math.max(3, math.ceil(total * 0.08)) or seconds < 10 then return end
 	local token = session.id .. ":" .. session.roundId
-	table.insert(state.pending, {battle = true, token = token, timestamp = os.time(), puzzleId = puzzleId, seconds = seconds,
+	table.insert(state.pending, {battle = true, sessionId = session.id, roundId = session.roundId, token = token, timestamp = os.time(), puzzleId = puzzleId, seconds = seconds,
 		won = won, finished = finished, reward = math.floor(reward(puzzleId) * (if won then 1 else 0.5))})
 	schedule(state)
+	publish(state)
+	return true
 end
 
 function PlayerData.complete(session, puzzleId, seconds, contributions, total)

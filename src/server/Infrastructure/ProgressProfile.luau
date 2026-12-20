@@ -50,11 +50,16 @@ function Profile.merge(value, batch, now)
 	local profile = table.clone(previous)
 	profile.puzzles = table.clone(previous.puzzles)
 	profile.receipts = {}
+	profile.receiptRewards = {}
 	local economy = Profile.economy(previous)
 	profile.economy = economy
 	local cutoff = now - Profile.receiptLifetime
 	for token, timestamp in pairs(previous.receipts) do
-		if timestamp >= cutoff then profile.receipts[token] = timestamp end
+		if timestamp >= cutoff then
+			profile.receipts[token] = timestamp
+			local reward = type(previous.receiptRewards)=="table" and previous.receiptRewards[token]
+			if validNumber(reward) then profile.receiptRewards[token] = reward end
+		end
 	end
 	for _, result in ipairs(batch) do
 		if result.shop then
@@ -101,6 +106,7 @@ function Profile.merge(value, batch, now)
 			economy.earned += allowed
 			economy.balance += allowed
 			economy.reward = { token = result.token, amount = allowed }
+			profile.receiptRewards[result.token] = allowed
 		end
 		if result.battle then
 			if result.won then economy.victories += 1 end

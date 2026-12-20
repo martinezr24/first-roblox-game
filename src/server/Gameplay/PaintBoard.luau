@@ -49,8 +49,11 @@ function Board.new(world, puzzle, roundId, rule, seatCount)
 	local motion = {}
 	local self = { state = state, palettes = palettes, remaining = remaining }
 
-	function self:nextColor(slot)
-		for _, key in ipairs(palettes[slot]) do
+	function self:nextColor(slot, afterKey)
+		local keys = palettes[slot]
+		local start = (afterKey and table.find(keys, afterKey)) or 0
+		for offset = 1, #keys do
+			local key = keys[(start + offset - 1) % #keys + 1]
 			if remaining[key] > 0 then return key end
 		end
 		return ""

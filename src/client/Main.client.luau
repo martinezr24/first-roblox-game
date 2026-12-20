@@ -29,6 +29,7 @@ local audioReady, museumAudioOpen = false, false
 local audioSequence, audioRequests = 0, {}
 local currentState, currentPuzzle, cameraTween
 local admiring, seat, revealId, loadingRound = false, 0, 0, nil
+local arenaAtmosphere = require(script.Parent.Modules.ArenaAtmosphere).new()
 local setIslandMotion = require(script.Parent.Modules:WaitForChild("IslandMotion")).new()
 local sprayEnabled = false
 local function setSpray(emitter)
@@ -113,6 +114,7 @@ local function admireCanvas(puzzle, refit)
 	local center = currentState.arenaOrigin + Vector3.new(0, 5.9, 0)
 	admiring = true
 	camera.CameraType = Enum.CameraType.Scriptable
+	camera.Focus=CFrame.new(center)
 	local target = CFrame.lookAt(center + Vector3.new(0, distance, 0), center, Vector3.new(0, 0, -1))
 	if refit or effects.reduced then
 		if cameraTween then cameraTween:Cancel() cameraTween = nil end
@@ -160,6 +162,7 @@ local function bindBoard(data, definition)
 		end
 		if board and currentState and currentState.sessionId == sessionId and currentState.roundId == id
 			and currentState.phase ~= "choose" and currentState.phase ~= "lobby" then
+			arenaAtmosphere:setArena(arena)
 			effects:bind(board, definition, key)
 			if currentState then effects:refreshHints(currentState, true) end
 		end
@@ -183,12 +186,14 @@ local function applyState(data)
 		currentState, currentPuzzle, seat = data, Catalog.get(data.puzzleId), data.seat
 		syncSpray()
 		if previous and previous.sessionId ~= data.sessionId then
+			arenaAtmosphere:setArena(nil)
 			revealId += 1
 			restoreCamera()
 			-- Invalidate even a board binding that is still waiting for replication.
 			effects:clear()
 		end
 		if data.phase == "choose" or data.phase == "lobby" or data.phase == "arenaWait" or data.phase == "soloMenu" then
+			if data.phase ~= "choose" then arenaAtmosphere:setArena(nil) end
 			revealId += 1
 			hud:setReveal(false)
 			restoreCamera()
@@ -198,17 +203,17 @@ local function applyState(data)
 			effects:refreshHints(data)
 			if previous and previous.phase == "playing" and data.phase == "playing"
 				and previous.sessionId == data.sessionId and previous.roundId == data.roundId and data.completed > previous.completed then
-				local halfway = previous.completed * 2 < data.total and data.completed * 2 >= data.total
-				local finishedColor
-				for _, entry in ipairs(currentPuzzle.colors) do
-					if previous.remaining[entry.key] and previous.remaining[entry.key] > 0 and data.remaining[entry.key] == 0 then
-						finishedColor = entry.key
-						break
-					end
+				local major=false
+				for _,threshold in ipairs({.25,.5,.75}) do
+					if previous.completed < data.total*threshold and data.completed >= data.total*threshold then major=true break end
 				end
-				if halfway or finishedColor then
-					effects:milestone(halfway, data.mode == "MosaicBattle")
-					hud:milestone(halfway, finishedColor, data.team)
+				local finishedColors={}
+				for _, entry in ipairs(currentPuzzle.colors) do
+					if (previous.remaining[entry.key] or 0)>0 and data.remaining[entry.key]==0 then table.insert(finishedColors,entry.key) end
+				end
+				if major or #finishedColors>0 then
+					effects:milestone(major, data.mode=="MosaicBattle")
+					hud:milestone(major,finishedColors,data.team)
 				end
 			end
 			if data.phase == "complete" and seat ~= 0 and (not previous or previous.phase ~= "complete" or previous.roundId ~= data.roundId or previous.sessionId ~= data.sessionId or previous.seat == 0) then
@@ -217,8 +222,8 @@ local function applyState(data)
 				hud:setReveal(true)
 				admireCanvas(currentPuzzle)
 				effects:complete(tostring(data.sessionId) .. ":" .. tostring(data.roundId), data.mode == "MosaicBattle", data.winner == data.team, data.completed == data.total)
-				task.delay(if effects.reduced then 1.2 else 3.2, function()
-					if token == revealId and currentState and currentState.phase == "complete" then hud:setReveal(false) end
+				task.delay(if effects.reduced then 1.4 else if data.mode=="MosaicBattle" then 3.1 else 4.0, function()
+					if token == revealId and currentState and currentState.phase == "complete" then hud:finishReveal() end
 				end)
 			elseif data.phase ~= "complete" or seat == 0 then
 				revealId += 1
@@ -237,7 +242,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 		if progress and progress.loaded and old and reward and reward.amount > 0 and (not old.reward or old.reward.token ~= reward.token)
 			and data.economy.balance > old.balance and hud then
 			hud:reward(reward.amount, data.economy.balance)
-			effects:reward()
+			if currentState and currentState.phase=="lobby" then effects:reward() end
 		end
 		if progress and progress.loaded and old and data.economy and shop then
 			for id in pairs(data.economy.owned) do
@@ -297,14 +302,18 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 				end
 				audio:setVolumes(if audioReady then musicVolume else 0, effectsVolume)
 				local visualsChanged = effects.reduced ~= reduced
-				effects.soundEnabled, effects.reduced = effectsVolume > 0, reduced
+				effects.soundEnabled = effectsVolume > 0
+				effects:setReduced(reduced)
 				setCosmetics(not reduced)
+				arenaAtmosphere:setReduced(reduced)
 				if currentState and visualsChanged then
 					syncSpray()
 					effects:refreshHints(currentState, true)
 				end
 			end, function(second)
 				effects:countdownTick(second)
+			end, function(achievement)
+				if achievement=="collection" then effects:collection() elseif achievement=="best" then effects:personalBest() else effects:reward() end
 			end)
 			if progress then applyAudioProgress(progress) hud:setProgress(progress) end
 			if pendingState then applyState(pendingState) pendingState = nil end

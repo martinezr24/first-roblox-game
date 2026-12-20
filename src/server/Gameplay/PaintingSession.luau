@@ -147,12 +147,9 @@ function PaintingSession.new(config, origin, members, event)
 		self.roundId += 1
 		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
 		local host = members[1]
-		local frame = world.instance:FindFirstChild("CanvasFrame")
-		local garden = world.instance:FindFirstChild("Garden")
 		local frameItem = Shop.get(host:GetAttribute("MosaicArtworkframes"))
 		local environment = Shop.get(host:GetAttribute("MosaicEnvironments"))
-		if frame then frame.Color = if frameItem then frameItem.tint else Color3.fromRGB(192,169,149) end
-		if garden then garden.Color = if environment then environment.tint else Color3.fromRGB(198,220,195) end
+		world:setEnvironment(environment and environment.id, frameItem and frameItem.tint)
 		startedAt = nil
 		self.phase = "preparing"
 		for index, seat in ipairs(seats) do
@@ -227,7 +224,7 @@ function PaintingSession.new(config, origin, members, event)
 				end
 				startRound(choice)
 			else self:broadcast() end
-		elseif (self.phase == "preparing" or self.phase == "countdown" or self.phase == "playing") and action == "select" and board:allows(slot, value) then
+		elseif (self.phase == "preparing" or self.phase == "countdown" or self.phase == "playing") and action == "select" and board:allows(slot, value) and board.remaining[value] > 0 then
 			seats[slot].selected = value
 			self:broadcast()
 		elseif self.phase == "complete" and not solo and (action == "choose" or action == "replay" or action == "cancelNext") then
@@ -301,7 +298,7 @@ function PaintingSession.new(config, origin, members, event)
 					contributions[userId] = (contributions[userId] or 0) + 1
 					if exhausted then
 						for slot, teammate in ipairs(seats) do
-							if teammate.selected == key then teammate.selected = board:nextColor(slot) end
+							if teammate.selected == key then teammate.selected = board:nextColor(slot, key) end
 						end
 					end
 					if board.state:isComplete() then

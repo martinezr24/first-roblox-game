@@ -128,7 +128,7 @@ function Battle.new(config, origin, members, event)
 		return {
 			sessionId = self.id, mode = MODE, phase = self.phase, roundId = self.roundId,
 			arenaOrigin = team.origin, arenaName = team.world.instance.Name, puzzleId = puzzleId,
-			seat = seat.slot, team = seat.team, teams = totals, winner = winner, battleReason = reason,
+			seat = seat.slot, team = seat.team, teams = totals, winner = winner, battleReason = reason, rewardEligible = seat.rewardEligible == true,
 			roundStartedAt = startedAt, roundLimit = roundLimit, completionTime = finalTime or 0,
 			selected = seat.selected, allowedColors = team.board.palettes[seat.slot], remaining = team.board.remaining,
 			completed = state.completed, total = state.total, individual = seat.painted,
@@ -152,7 +152,7 @@ function Battle.new(config, origin, members, event)
 			seat.rematch = false
 			if (why == "painted" or why == "time") and not seat.left then
 				local state = teams[seat.team].board.state
-				PlayerData.battle(self, seat.player, puzzleId, finalTime, result == seat.team, state:isComplete(), seat.painted, state.total)
+				seat.rewardEligible = PlayerData.battle(self, seat.player, puzzleId, finalTime, result == seat.team, state:isComplete(), seat.painted, state.total)
 			end
 		end
 		self:broadcast()
@@ -166,7 +166,7 @@ function Battle.new(config, origin, members, event)
 			team.board = PaintBoard.new(team.world, Catalog.get(id), self.roundId, "Shared", #team.seats)
 			for _, seat in ipairs(team.seats) do
 				seat.selected, seat.painted, seat.rematch = team.board:nextColor(seat.slot), 0, false
-				seat.lastSelect = nil
+				seat.lastSelect, seat.rewardEligible = nil, false
 				prepare(seat, true)
 			end
 		end
@@ -198,7 +198,7 @@ function Battle.new(config, origin, members, event)
 		local seat = byPlayer[player]
 		if not seat or seat.left then return end
 		if (self.phase == "playing" or self.phase == "countdown") and action == "select" then
-			if value ~= seat.selected and teams[seat.team].board:allows(seat.slot, value) then
+			if value ~= seat.selected and teams[seat.team].board:allows(seat.slot, value) and teams[seat.team].board.remaining[value] > 0 then
 				local now = os.clock()
 				if seat.lastSelect and now - seat.lastSelect < 0.12 then return end
 				seat.lastSelect = now
@@ -275,7 +275,7 @@ function Battle.new(config, origin, members, event)
 					seat.painted += 1
 					changed = true
 					for _, teammate in ipairs(teams[seat.team].seats) do
-						if exhausted and teammate.selected == key then teammate.selected = board:nextColor(teammate.slot) end
+						if exhausted and teammate.selected == key then teammate.selected = board:nextColor(teammate.slot, key) end
 						event:FireClient(teammate.player, "paint", self.id, self.roundId, row, column, seat.player:GetAttribute("MosaicPaintingeffects"))
 					end
 				end

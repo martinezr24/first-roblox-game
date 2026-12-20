@@ -21,7 +21,8 @@ function Effects.new(soundGroup)
 		readySound.TimePosition = 0
 		readySound:Play()
 	end
-	local generation, phrase = 0, 0
+	local generation, phrase, visualGeneration = 0, 0, 0
+	local lastTile, lastPaint = nil, -math.huge
 	local lastNote, note = -math.huge, 0
 	local completionKey
 	local function melody(notes, spacing)
@@ -37,8 +38,26 @@ function Effects.new(soundGroup)
 			end)
 		end
 	end
+	local rewardSound = Instance.new("Sound")
+	rewardSound.Name, rewardSound.SoundId, rewardSound.Volume = "MosaicReward",sound.SoundId,.075
+	rewardSound.SoundGroup,rewardSound.Parent=soundGroup,SoundService
+	local rewardPhrase=0
 	function self:reward()
-		melody({1.25,1.5,1.85},.12)
+		rewardPhrase+=1
+		local token,binding=rewardPhrase,generation
+		for index,pitch in ipairs({1.25,1.5,1.85}) do
+			task.delay((index-1)*.12,function()
+				if token~=rewardPhrase or binding~=generation or not self.soundEnabled then return end
+				rewardSound.PlaybackSpeed,rewardSound.TimePosition=pitch,0
+				rewardSound:Play()
+			end)
+		end
+	end
+	function self:collection()
+		melody({1,1.25,1.5,1.875,2},.15)
+	end
+	function self:personalBest()
+		melody({1.1,1.4,1.8},.14)
 	end
 	function self:milestone(halfway, battle)
 		melody(if halfway then {1, 1.25, 1.5} else {1.12, 1.5}, if battle then 0.085 else 0.14)
@@ -46,6 +65,15 @@ function Effects.new(soundGroup)
 	local random = Random.new()
 	local visuals = Instance.new("Folder")
 	visuals.Name, visuals.Parent = "LocalMosaicEffects", workspace
+	function self:setReduced(value)
+		if value==self.reduced then return end
+		self.reduced=value
+		if value then
+			visualGeneration+=1
+			visuals:ClearAllChildren()
+			self.activeEffects=0
+		end
+	end
 	local tiles, numbers, puzzle, labelConnection
 	local palette = {}
 	function self:complete(roundKey, battle, won, finishedCanvas)
@@ -57,29 +85,31 @@ function Effects.new(soundGroup)
 			melody({0.84, 1.05, 1.26, 1.68}, 0.19)
 		end
 		if self.reduced or not finishedCanvas or self.boundRound ~= roundKey or not tiles then return end
-		-- Four pairs of colored inlays travel along the frame as the camera lifts.
-		-- The tile surfaces stay visible, including on rectangular canvases.
-		for band = 1, 4 do
-			local col = math.ceil((band - 0.5) * puzzle.width / 4)
-			for _, edge in ipairs({-1, 1}) do
-				local row = if edge == -1 then 1 else puzzle.height
-				local tile = tiles:FindFirstChild(string.format("Tile_%02d_%02d", row, col))
-				if tile then
-					local mark = Instance.new("Part")
-					mark.Name, mark.Anchored = "FrameInlay", true
-					mark.CanCollide, mark.CanQuery, mark.CanTouch, mark.CastShadow = false, false, false, false
-					mark.Color = puzzle.colors[(band - 1) % #puzzle.colors + 1].color
-					mark.Material, mark.Transparency = Enum.Material.SmoothPlastic, 0.22
-					mark.Size = Vector3.new(tile.Size.X * 0.55, 0.045, 0.45)
-					mark.CFrame = tile.CFrame * CFrame.new(0, tile.Size.Y / 2, edge * (tile.Size.Z / 2 + 0.48))
-					mark.Parent = visuals
-					local duration = if battle then 0.7 else 1.25
-					TweenService:Create(mark, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, band * 0.12), {
-						Size = Vector3.new(tile.Size.X * 1.5, 0.045, 0.45), Transparency = 1,
+		-- A bounded, translucent wave travels across the painted surface.
+		local first=tiles:FindFirstChild("Tile_01_01")
+		local last=tiles:FindFirstChild(string.format("Tile_%02d_%02d",puzzle.height,puzzle.width))
+		if not first or not last then return end
+		local boardWidth=math.abs(last.Position.X-first.Position.X)+first.Size.X
+		local boardDepth=math.abs(last.Position.Z-first.Position.Z)+first.Size.Z
+		local center=(first.Position+last.Position)/2+Vector3.new(0,first.Size.Y/2+.04,0)
+		for band=1,6 do
+			local sheen=Instance.new("Part")
+			sheen.Name,sheen.Anchored="MosaicSheen",true
+			sheen.CanCollide,sheen.CanTouch,sheen.CanQuery,sheen.CastShadow=false,false,false,false
+			sheen.Color=puzzle.colors[(band-1)%#puzzle.colors+1].color:Lerp(Color3.new(1,1,1),.65)
+			sheen.Material,sheen.Transparency=Enum.Material.SmoothPlastic,1
+			sheen.Size=Vector3.new(boardWidth,.035,math.min(2,boardDepth/6))
+			sheen.Position=center+Vector3.new(0,0,-boardDepth/2+boardDepth*(band-.5)/6)
+			sheen.Parent=visuals
+			task.delay(band*.12,function()
+				if sheen.Parent and not self.reduced then
+					sheen.Transparency=.65
+					TweenService:Create(sheen,TweenInfo.new(.58,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{
+						Transparency=1,Size=Vector3.new(boardWidth,.035,boardDepth/6),
 					}):Play()
-					Debris:AddItem(mark, duration + 0.6)
 				end
-			end
+			end)
+			Debris:AddItem(sheen,1.6)
 		end
 	end
 	function self:bind(board, definition, roundId)
@@ -96,7 +126,7 @@ function Effects.new(soundGroup)
 		puzzle = definition
 		table.clear(palette)
 		for _, entry in ipairs(definition.colors) do palette[entry.key] = entry.color end
-		lastNote, note = -math.huge, 0
+		lastNote, note, lastTile, lastPaint = -math.huge, 0, nil, -math.huge
 		self.boundRound = roundId
 		-- Number labels can arrive after the board itself on a slow client.
 		labelConnection = numbers.ChildAdded:Connect(function(label)
@@ -114,7 +144,10 @@ function Effects.new(soundGroup)
 	function self:clear()
 		completionKey = nil
 		completionSound:Stop()
+		rewardSound:Stop()
 		generation += 1
+		visualGeneration += 1
+		lastTile,lastPaint=nil,-math.huge
 		if labelConnection then labelConnection:Disconnect() labelConnection = nil end
 		if numbers then
 			for _, label in ipairs(numbers:GetChildren()) do
@@ -155,6 +188,9 @@ function Effects.new(soundGroup)
 		setHint(number, false)
 		local ink = palette[puzzle.rows[row]:sub(column, column)] or tile.Color
 		local now = os.clock()
+		local previousTile=lastTile
+		local flowing=previousTile and previousTile.Parent==tiles and now-lastPaint<.48 and (tile.Position-previousTile.Position).Magnitude<=math.max(tile.Size.X,tile.Size.Z)*1.6
+		lastTile,lastPaint=tile,now
 		if self.soundEnabled and now - lastNote >= 0.075 then
 			note = if now - lastNote > 0.7 then 1 else note % 4 + 1
 			lastNote = now
@@ -164,7 +200,7 @@ function Effects.new(soundGroup)
 		end
 		if self.reduced or self.activeEffects >= 8 then return end
 		self.activeEffects += 1
-		local currentGeneration = generation
+		local currentGeneration, currentVisual = generation, visualGeneration
 		local overlay = Instance.new("Part")
 		overlay.Name, overlay.Anchored = "LocalPaintBloom", true
 		overlay.CanCollide, overlay.CanTouch, overlay.CanQuery, overlay.CastShadow = false, false, false, false
@@ -190,10 +226,53 @@ function Effects.new(soundGroup)
 		particles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 		particles.LightEmission, particles.Parent = 0.4, attachment
 		local item = Shop.get(cosmetic)
+		local petal=item~=nil and cosmetic=="petal_effect"
+		local glass=item~=nil and cosmetic=="mint_effect"
+		if petal then
+			particles.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.34),NumberSequenceKeypoint.new(.55,.26),NumberSequenceKeypoint.new(1,0)})
+			particles.Speed,particles.Lifetime=NumberRange.new(1,2),NumberRange.new(.4,.6)
+			particles.SpreadAngle=Vector2.new(75,75)
+		elseif glass then
+			particles.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.16),NumberSequenceKeypoint.new(.35,.32),NumberSequenceKeypoint.new(1,0)})
+			particles.Speed,particles.Lifetime=NumberRange.new(2.4,3.6),NumberRange.new(.22,.42)
+			particles.SpreadAngle,particles.LightEmission=Vector2.new(18,18),.75
+		end
 		particles.Color = ColorSequence.new(ink, if item and item.category == "Painting effects" then item.tint else ink:Lerp(Color3.new(1, 1, 1), 0.4))
-		particles:Emit(if battle then 3 else 4)
+		particles:Emit(if battle then 3 else if petal then 6 elseif glass then 5 else 4)
+		if (petal or glass) and not battle then
+			for index=1,2 do
+				local side=if index==1 then -1 else 1
+				local fleck=Instance.new("Part")
+				fleck.Name,fleck.Anchored="CosmeticFleck",true
+				fleck.CanCollide,fleck.CanQuery,fleck.CanTouch,fleck.CastShadow=false,false,false,false
+				fleck.Color=if petal then ink:Lerp(item.tint,.65) else item.tint
+				fleck.Shape=if petal then Enum.PartType.Ball else Enum.PartType.Block
+				fleck.Size=if petal then Vector3.new(.22,.07,.34) else Vector3.new(.14,.28,.14)
+				fleck.CFrame=base*CFrame.new(side*.14,.08,0)*CFrame.Angles(.2,0,side*.5)
+				fleck.Parent=visuals
+				TweenService:Create(fleck,TweenInfo.new(.48,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{
+					CFrame=base*CFrame.new(side*.7,if petal then .45 else .85,.28)*CFrame.Angles(.8,side*1.4,side*1.7),Transparency=1,
+				}):Play()
+				Debris:AddItem(fleck,.52)
+			end
+		end
+		if flowing and not battle then
+			local from=previousTile.Position+Vector3.new(0,previousTile.Size.Y/2+.07,0)
+			local to=tile.Position+Vector3.new(0,tile.Size.Y/2+.07,0)
+			local length=(to-from).Magnitude
+			if length>.01 then
+				local ribbon=Instance.new("Part")
+				ribbon.Name,ribbon.Anchored="PaintRibbon",true
+				ribbon.CanCollide,ribbon.CanQuery,ribbon.CanTouch,ribbon.CastShadow=false,false,false,false
+				ribbon.Color,ribbon.Transparency=ink,.62
+				ribbon.Size,ribbon.CFrame=Vector3.new(.13,.035,length),CFrame.lookAt((from+to)/2,to)
+				ribbon.Parent=visuals
+				TweenService:Create(ribbon,TweenInfo.new(.28),{Transparency=1}):Play()
+				Debris:AddItem(ribbon,.35)
+			end
+		end
 		Debris:AddItem(overlay, 0.65)
-		task.delay(0.65, function() if generation == currentGeneration then self.activeEffects -= 1 end end)
+		task.delay(0.65, function() if generation == currentGeneration and visualGeneration == currentVisual then self.activeEffects = math.max(0,self.activeEffects-1) end end)
 	end
 	return self
 end

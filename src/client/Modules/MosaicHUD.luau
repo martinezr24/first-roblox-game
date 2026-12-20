@@ -29,16 +29,16 @@ end
 local function label(parent, pos, size, text, font, textSize)
 	return make("TextLabel", { Position = pos, Size = size, BackgroundTransparency = 1, Text = text, TextColor3 = INK, Font = font or Enum.Font.Gotham, TextSize = textSize or 13, TextWrapped = true }, parent)
 end
-function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
-	local gui = make("ScreenGui", { Name = "DuoMosaicHUD", ResetOnSpawn = false }, playerGui)
+function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, onAchievement)
+	local gui = make("ScreenGui", { Name = "DuoMosaicHUD", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = true }, playerGui)
 	local panel = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.new(0.9, 0, 0, 144), BackgroundColor3 = PAPER, BackgroundTransparency = 0.06, BorderSizePixel = 0 }, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(400, 144) }, panel) round(panel, 14)
+	make("UISizeConstraint", { MaxSize = Vector2.new(480, 144) }, panel) round(panel, 14)
 	panel.Name = "StatusPanel"
 	local function panelText(y, h, font, size) local v = label(panel, UDim2.fromOffset(14, y), UDim2.new(1, -28, 0, h), "", font, size) v.TextXAlignment = Enum.TextXAlignment.Left v.TextTruncate = Enum.TextTruncate.AtEnd v.TextWrapped = false return v end
 	local title = panelText(6, 20, Enum.Font.GothamBold, 15) title.Text = "DUO MOSAIC" title.Font = Theme.title
 	local message, progress, individual = panelText(28, 18, Enum.Font.Gotham, 12), panelText(47, 18, Enum.Font.GothamBold, 12), panelText(66, 18, Enum.Font.Gotham, 12)
 	local track = make("Frame", { Position = UDim2.new(0, 14, 0, 92), Size = UDim2.new(1, -28, 0, 9), BackgroundColor3 = Color3.fromRGB(226, 233, 224), BorderSizePixel = 0 }, panel) round(track, 5)
-	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(126, 179, 149), BorderSizePixel = 0 }, track) round(fill, 5)
+	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.mint, BorderSizePixel = 0 }, track) round(fill, 5)
 	local battleTracks = {}
 	for index, tint in ipairs({ CORAL, SKY }) do
 		local base = make("Frame", {
@@ -69,12 +69,29 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	arenaReturn.Activated:Connect(function() onAction("arenaReturn") end)
 	local confetti = make("Frame", { Name = "LocalConfetti", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Active = false }, gui)
 	local musicVolume, effectsVolume, reduced = AudioConfig.DefaultMusicVolume, AudioConfig.DefaultEffectsVolume, false
+	local barTweens, barTargets = {}, {}
+	local rewardVisuals
+	local function setBar(bar, fraction, animate)
+		fraction = math.clamp(fraction,0,1)
+		if barTargets[bar] == fraction and animate and not reduced then return end
+		if barTweens[bar] then barTweens[bar]:Cancel() barTweens[bar] = nil end
+		barTargets[bar] = fraction
+		local size = UDim2.fromScale(fraction,1)
+		if reduced or not animate then bar.Size = size return end
+		local tween=TweenService:Create(bar,TweenInfo.new(.22,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=size})
+		barTweens[bar]=tween
+		tween:Play()
+	end
 	local function settingsChanged(channel)
 		musicButton.Text = string.format("Music: %d%%", math.floor(musicVolume * 100 + 0.5))
 		soundButton.Text = string.format("SFX: %d%%", math.floor(effectsVolume * 100 + 0.5))
 		effectsButton.Text = if reduced then "Effects: reduced" else "Effects: full"
 		Theme.setReduced(reduced)
-		if reduced then confetti:ClearAllChildren() end
+		if reduced then
+			confetti:ClearAllChildren()
+			if rewardVisuals then rewardVisuals:ClearAllChildren() end
+			for bar, fraction in pairs(barTargets) do setBar(bar,fraction,false) end
+		end
 		onSettings(musicVolume, effectsVolume, reduced, channel)
 	end
 	local function nextVolume(value)
@@ -92,7 +109,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		end
 	end
 	local bottom = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.new(0.82, 0, 0, 104), BackgroundColor3 = PAPER, BackgroundTransparency = 0.06, BorderSizePixel = 0 }, gui)
-	make("UISizeConstraint", { MaxSize = Vector2.new(400, 104) }, bottom) round(bottom, 14)
+	make("UISizeConstraint", { MaxSize = Vector2.new(530, 150) }, bottom) round(bottom, 14)
 	local palette = make("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1 }, bottom)
 	local paletteLayout = make("UIGridLayout", { CellSize = UDim2.new(0.2, -4, 1, 0), CellPadding = UDim2.fromOffset(4, 0), SortOrder = Enum.SortOrder.LayoutOrder }, palette)
 	local change = button(bottom, "Choose puzzle", UDim2.new(0, 8, 0, 65), UDim2.new(0.5, -12, 0, 30))
@@ -155,7 +172,51 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	make("UITextSizeConstraint", { MaxTextSize = 13 }, contributions)
 	local nextStatus = label(results, UDim2.new(), UDim2.new(), "", Enum.Font.Gotham, 12)
 	nextStatus.Name, nextStatus.Visible = "NextStatus", false
+	local timeStat = label(results,UDim2.new(),UDim2.new(),"",Theme.title,15)
+	timeStat.Name,timeStat.BackgroundColor3,timeStat.BackgroundTransparency="TimeStat",Theme.lavender,0
+	round(timeStat,12)
+	duoTiles.BackgroundColor3,duoTiles.BackgroundTransparency,duoTiles.Font=Theme.mintLight,0,Theme.title
+	round(duoTiles,12)
+	local rewardStat=label(results,UDim2.new(),UDim2.new(),"—",Theme.title,15)
+	rewardStat.Name,rewardStat.BackgroundColor3,rewardStat.BackgroundTransparency,rewardStat.TextColor3="RewardStat",Theme.mintLight,0,Theme.teal
+	round(rewardStat,12)
+	Drop.icon(rewardStat,UDim2.fromOffset(5,8),UDim2.fromOffset(19,21))
+	rewardStat.TextXAlignment=Enum.TextXAlignment.Right
+	rewardStat.TextSize=14
+	timeStat.Visible,rewardStat.Visible=false,false
 	local artworkId
+	local portraits={}
+	for index=1,2 do
+		local avatar=make("ImageLabel",{Size=UDim2.fromOffset(34,34),BackgroundColor3=Theme.lavender,BorderSizePixel=0,Image="",Visible=false},results)
+		round(avatar,17)
+		make("UIStroke",{Color=Theme.paper,Thickness=2},avatar)
+		local initial=label(avatar,UDim2.new(),UDim2.fromScale(1,1),"",Theme.title,16)
+		avatar:GetPropertyChangedSignal("IsLoaded"):Connect(function() initial.Visible=not avatar.IsLoaded end)
+		portraits[index]={avatar=avatar,initial=initial}
+	end
+	local function showPortraits(data,landscape,width,artSize)
+		for index,entry in ipairs(portraits) do
+			local score=data.mode=="ClassicDuo" and data.scores and data.scores[index]
+			entry.avatar.Visible=score~=nil and score~=false
+			if score then
+				local userId=score.userId
+				local uri=if type(userId)=="number" and userId>0 then "rbxthumb://type=AvatarHeadShot&id="..userId.."&w=100&h=100" else ""
+				if entry.avatar.Image~=uri then entry.avatar.Image=uri end
+				entry.initial.Text=string.sub(score.name or "?",1,1)
+				entry.initial.Visible=not entry.avatar.IsLoaded
+				entry.avatar.Position=if landscape then UDim2.fromOffset(72+(index-1)*40,239) else UDim2.fromOffset((width-artSize)/2+(if index==1 then -42 else artSize+8),98)
+			end
+		end
+	end
+	local function showArtwork(puzzle,position,size)
+		duoArtwork.Position,duoArtwork.Size,duoArtwork.Visible=position,size,puzzle~=nil
+		if puzzle and artworkId~=puzzle.id then
+			duoArtwork:ClearAllChildren()
+			round(duoArtwork,12)
+			Art.thumbnail(duoArtwork,puzzle)
+			artworkId=puzzle.id
+		end
+	end
 	local random = Random.new()
 	local function celebrate(winningTeam, puzzle)
 		if reduced then return end
@@ -210,7 +271,6 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		if onCountdownTick then onCountdownTick(second) end
 	end
 	local resultsOpen, optionsOpen, overlayOpen, museumAudioOpen = false, false, false, false
-	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
 	local wallet, walletAmount = Drop.balance(gui, UDim2.new(1,-150,0,5), UDim2.fromOffset(100,35))
 	wallet.Visible = false
@@ -229,11 +289,20 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	rewardToast.Visible = false
 	round(rewardToast,12)
 	Drop.icon(rewardToast,UDim2.fromOffset(8,4),UDim2.fromOffset(25,25))
+	rewardVisuals=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Active=false},gui)
 	local rewardVersion = 0
 	function api:reward(amount, balance)
 		rewardVersion += 1
 		local version = rewardVersion
 		actualBalance = balance
+		-- Results carry their own confirmed award. Never cover an overhead reveal.
+		if reveal or (current and current.phase~="lobby") then
+			rewardToast.Visible=false
+			rewardVisuals:ClearAllChildren()
+			animating=false
+			walletAmount.Text=tostring(balance)
+			return
+		end
 		animating = true
 		wallet.Visible = true
 		walletAmount.Text = tostring(balance-amount)
@@ -242,7 +311,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		rewardToast.Position = UDim2.new(.5,0,.18,0)
 		if not reduced then
 			for index=1,5 do
-				local icon=Drop.icon(gui, UDim2.new(.5,-12,.27,index*9), UDim2.fromOffset(25,25))
+				local icon=Drop.icon(rewardVisuals, UDim2.new(.5,-12,.27,index*9), UDim2.fromOffset(25,25))
 				TweenService:Create(icon,TweenInfo.new(Theme.motion.reward,Enum.EasingStyle.Quad,Enum.EasingDirection.In,0,false,index*.06),{Position=UDim2.new(1,-147,0,9),Size=UDim2.fromOffset(16,16)}):Play()
 				Debris:AddItem(icon,1.05)
 			end
@@ -271,9 +340,9 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		TweenService:Create(light, TweenInfo.new(0.28), { BackgroundTransparency = 1 }):Play()
 		Debris:AddItem(light, 0.31)
 	end
-	function api:milestone(halfway, key, team)
-		if halfway then glint(if team and battleTracks[team] then battleTracks[team].bar else fill) end
-		if key and buttons[key] then glint(buttons[key].button) end
+	function api:milestone(major, keys, team)
+		if major then glint(if team and battleTracks[team] then battleTracks[team].bar else fill) end
+		for _, key in ipairs(keys) do if buttons[key] then glint(buttons[key].button) end end
 	end
 	for _, control in ipairs({options, viewResults, replay, choose, leaveResults}) do
 		control.InputBegan:Connect(function(input)
@@ -296,17 +365,13 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	local player = game:GetService("Players").LocalPlayer
 	local skip = button(panel, "Skip tips", UDim2.new(1, -96, 0, 0), UDim2.fromOffset(90, 40))
 	skip.Visible = false
-	local function compact()
-		return gui.AbsoluteSize.Y > 0 and (gui.AbsoluteSize.Y < 500 or gui.AbsoluteSize.X < 500)
-	end
 	local function layoutHud()
 		if not current then return end
-		local small = compact()
 		local battle = current.mode == "MosaicBattle" and current.teams ~= nil
 		local playing = current.phase == "playing" or current.phase == "preparing" or current.phase == "countdown" or (battle and current.phase == "waiting")
 		local lobby = current.phase == "lobby"
 		wallet.Position = UDim2.new(1,-155,0,5)
-		wallet.Visible = (lobby and not overlayOpen) or animating
+		wallet.Visible = not reveal and ((lobby and not overlayOpen) or animating)
 		settings.Visible, shortcuts.Visible = lobby and not overlayOpen, lobby and not overlayOpen
 		shortcuts.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -149 else -67)
 		if lobby then
@@ -319,103 +384,75 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			return
 		end
 		local teaching = skip.Visible and playing
-		options.Visible = (small or battle) and (playing or lobby) and not teaching
-		drawer.Visible = (museumAudioOpen and lobby) or (options.Visible and optionsOpen and panel.Visible and not overlayOpen)
-		options.Text = if optionsOpen then "Close" else "Options"
 		local waiting = current.phase == "arenaWait"
+		options.Visible = playing
+		drawer.Visible = playing and optionsOpen and panel.Visible and not overlayOpen
+		options.Text = if optionsOpen then "Close" else "Options"
 		musicButton.Visible, soundButton.Visible, effectsButton.Visible = not waiting, not waiting, not waiting
-		message.TextWrapped = waiting
-		message.TextTruncate = if waiting then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
-		if museumAudioOpen and lobby then
-			drawer.Position, drawer.Size = UDim2.new(0.5, 0, 0, 64), UDim2.fromOffset(math.min(340, math.max(200, gui.AbsoluteSize.X - 20)), 50)
-			layoutAudio(drawer, 0, 5, 40)
-			change.Visible, leaveGame.Visible = false, false
-			return
-		end
 		if waiting then
+			drawer.Visible = false
 			panel.Size = UDim2.new(0.9, 0, 0, 70)
 			panel.Position = UDim2.new(0.5, 0, 0, 4)
 			title.Position, title.Size, title.TextSize = UDim2.fromOffset(14, 5), UDim2.new(1, -28, 0, 19), 14
 			message.Position, message.Size, message.TextSize = UDim2.fromOffset(14, 25), UDim2.new(1, -28, 0, 39), 12
-			message.Visible, message.TextScaled = true, false
+			message.Visible, message.TextScaled, message.TextWrapped = true, false, true
 			progress.Visible, individual.Visible, track.Visible = false, false, false
 			arenaReturn.Position = UDim2.new(0.5, 0, 0, 80)
 			return
 		end
+		local width = math.min(480,math.max(210,gui.AbsoluteSize.X-20))
+		local info = teaching or (not battle and (current.phase ~= "playing" or not current.active or current.seat==0))
+		local height = if battle then 79 elseif teaching then 110 elseif info then 101 else 75
+		panel.Size, panel.Position = UDim2.fromOffset(width,height), UDim2.new(.5,0,0,4)
+		panel.BackgroundTransparency = .08
+		title.Position,title.Size,title.TextSize = UDim2.fromOffset(12,3),UDim2.new(1,-90,0,25),15
+		options.Position,options.Size=UDim2.new(1,-72,0,3),UDim2.fromOffset(67,if teaching then 30 else 34)
+		options.TextSize = 12
+		message.Visible = info
+		message.Position,message.Size,message.TextSize = UDim2.fromOffset(12,29),UDim2.new(1,if teaching then -94 else -83,0,22),12
+		message.TextWrapped,message.TextScaled = info,info
+		skip.Position,skip.Size = UDim2.new(1,-78,0,36),UDim2.fromOffset(73,24)
+		local y = if teaching then 62 elseif info then 58 else 30
+		progress.Position,progress.Size,progress.TextSize = UDim2.fromOffset(12,y),UDim2.new(.57,-12,0,24),20
+		progress.TextColor3,progress.Font = Theme.teal,Theme.title
+		individual.Position,individual.Size,individual.TextSize=UDim2.new(.57,0,0,y),UDim2.new(.43,-12,0,24),12
+		individual.TextXAlignment = Enum.TextXAlignment.Right
+		progress.Visible,individual.Visible,track.Visible=not battle,true,not battle
+		track.Position,track.Size = UDim2.new(0,12,1,-16),UDim2.new(1,-24,0,10)
 		if battle then
-			local width = math.min(360, math.max(200, gui.AbsoluteSize.X - 20))
-			panel.Size, panel.Position = UDim2.fromOffset(width, 72), UDim2.new(0.5, 0, 0, 4)
-			panel.BackgroundTransparency = 0.12
-			title.Position, title.Size, title.TextSize = UDim2.fromOffset(8, 3), UDim2.new(1, -90, 0, 19), 13
-			individual.Position, individual.Size, individual.TextSize = UDim2.fromOffset(8, 23), UDim2.new(1, -90, 0, 18), 12
-			individual.TextXAlignment, individual.Visible = Enum.TextXAlignment.Left, true
-			message.Visible, progress.Visible, track.Visible = false, false, false
-			for index, item in ipairs(battleTracks) do
-				local x = if index == 1 then UDim2.fromOffset(8, 43) else UDim2.new(0.5, 4, 0, 43)
-				item.caption.Position, item.caption.Size = x, UDim2.new(0.5, -12, 0, 17)
-				item.base.Position, item.base.Size = UDim2.new((index - 1) / 2, if index == 1 then 8 else 4, 0, 62), UDim2.new(0.5, -12, 0, 5)
+			individual.Position,individual.Size,individual.TextSize=UDim2.fromOffset(12,27),UDim2.new(1,-24,0,15),11
+			individual.TextXAlignment=Enum.TextXAlignment.Left
+			for index,item in ipairs(battleTracks) do
+				item.caption.Position,item.caption.Size=UDim2.new((index-1)/2,if index==1 then 12 else 4,0,43),UDim2.new(.5,-16,0,18)
+				item.caption.TextSize=14
+				item.base.Position,item.base.Size=UDim2.new((index-1)/2,if index==1 then 12 else 4,1,-15),UDim2.new(.5,-16,0,9)
 			end
-			drawer.Position, drawer.Size = UDim2.new(0.5, 0, 0, 80), UDim2.fromOffset(width, 90)
-			layoutAudio(drawer, 0, 5, 38)
-			change.Parent, leaveGame.Parent = drawer, drawer
-			change.Visible = false
-			leaveGame.Position, leaveGame.Size, leaveGame.Visible = UDim2.fromOffset(6, 47), UDim2.new(1, -12, 0, 38), playing
-			leaveGame.Text = "Return to lobby"
-			bottom.Size = UDim2.new(0, math.min(330, math.max(180, gui.AbsoluteSize.X - (if gui.AbsoluteSize.X >= 480 then 200 else 24))), 0, 48)
-			bottom.Position = UDim2.new(0.5, 0, 1, if gui.AbsoluteSize.X < 480 and UserInputService.TouchEnabled then -92 else -8)
-			palette.Position, palette.Size = UDim2.fromOffset(4, 4), UDim2.new(1, -8, 0, 40)
-			return
 		end
-		leaveGame.Text = "Return to plaza"
-		if small then
-			local height = if teaching then 77 else 49
-			panel.Size = UDim2.new(0, math.min(300, math.max(200, gui.AbsoluteSize.X - 20)), 0, height)
-			panel.Position = UDim2.new(0.5, 0, 0, 4)
-			panel.BackgroundTransparency = 0.12
-			title.Position, title.Size = UDim2.fromOffset(8, 3), UDim2.new(1, -90, 0, 18)
-			title.TextSize = 13
-			message.Position = UDim2.fromOffset(8, 23)
-			message.Size = UDim2.new(1, if teaching then -94 else -90, 0, 19)
-			message.Visible = lobby or teaching or not playing
-			message.TextSize = 11
-			message.TextScaled = teaching
-			skip.Position, skip.Size = UDim2.new(1, -82, 0, 22), UDim2.fromOffset(74, 29)
-			progress.Position, progress.Size = UDim2.fromOffset(8, if teaching then 52 else 23), UDim2.new(1, -176, 0, 18)
-			progress.Visible = playing and not lobby
-			progress.TextSize = 11
-			individual.Position, individual.Size = UDim2.new(1, if teaching then -108 else -168, 0, if teaching then 52 else 23), UDim2.fromOffset(if teaching then 100 else 88, 18)
-			individual.TextXAlignment, individual.Visible = Enum.TextXAlignment.Right, playing and not lobby
-			individual.TextSize = 11
-			track.Position, track.Size = UDim2.new(0, 8, 1, -5), UDim2.new(1, -16, 0, 3)
-			track.Visible = playing
-			drawer.Position = UDim2.new(0.5, 0, 0, height + 8)
-			drawer.Size = UDim2.fromOffset(math.min(300, math.max(200, gui.AbsoluteSize.X - 20)), if playing then 90 else 48)
-			layoutAudio(drawer, 0, 5, 38)
-			change.Parent, leaveGame.Parent = drawer, drawer
-			change.Position, leaveGame.Position = UDim2.fromOffset(6, 47), UDim2.new(0.5, 3, 0, 47)
-			change.Size, leaveGame.Size = UDim2.new(0.5, -9, 0, 38), UDim2.new(0.5, -9, 0, 38)
-			change.Visible, leaveGame.Visible = playing, playing
-			bottom.Size = UDim2.new(0, math.min(330, math.max(180, gui.AbsoluteSize.X - (if gui.AbsoluteSize.X >= 480 then 200 else 24))), 0, 48)
-			bottom.Position = UDim2.new(0.5, 0, 1, if gui.AbsoluteSize.X < 480 and UserInputService.TouchEnabled then -92 else -8)
-			palette.Position, palette.Size = UDim2.fromOffset(4, 4), UDim2.new(1, -8, 0, 40)
-		else
-			panel.Position = UDim2.new(0.5, 0, 0, 8)
-			panel.BackgroundTransparency = 0.06
-			title.Position, title.Size, title.TextSize = UDim2.fromOffset(14, 6), UDim2.new(1, -28, 0, 20), 15
-			message.Position, message.TextSize, message.Visible = UDim2.fromOffset(14, 28), 12, true
-			message.Size = UDim2.new(1, if teaching then -116 else -28, 0, 18)
-			skip.Position, skip.Size = UDim2.new(1, -96, 0, 0), UDim2.fromOffset(90, 40)
-			progress.Position, progress.Size, progress.Visible, progress.TextSize = UDim2.fromOffset(14, 47), UDim2.new(1, -28, 0, 18), true, 12
-			individual.Position, individual.Size, individual.Visible, individual.TextSize = UDim2.fromOffset(14, 66), UDim2.new(1, -28, 0, 18), true, 12
-			individual.TextXAlignment = Enum.TextXAlignment.Left
-			track.Position, track.Size = UDim2.fromOffset(14, 92), UDim2.new(1, -28, 0, 9)
-			layoutAudio(panel, 1, -36, 27)
-			change.Parent, leaveGame.Parent = bottom, bottom
-			change.Position, change.Size = UDim2.fromOffset(8, 65), UDim2.new(0.5, -12, 0, 30)
-			bottom.Size = UDim2.new(0.82, 0, 0, 104)
-			palette.Position, palette.Size = UDim2.fromOffset(8, 8), UDim2.new(1, -16, 0, 50)
-			change.Visible, leaveGame.Visible = current.mode ~= "MosaicBattle", true
-		end
+		drawer.Position,drawer.Size=UDim2.new(.5,0,0,height+8),UDim2.fromOffset(math.min(355,width),96)
+		layoutAudio(drawer,0,5,40)
+		change.Parent,leaveGame.Parent=drawer,drawer
+		change.Position,change.Size=UDim2.fromOffset(6,50),UDim2.new(.5,-9,0,40)
+		leaveGame.Position,leaveGame.Size=if battle then UDim2.fromOffset(6,50) else UDim2.new(.5,3,0,50),if battle then UDim2.new(1,-12,0,40) else UDim2.new(.5,-9,0,40)
+		change.Visible,leaveGame.Visible=playing and not battle,playing
+		leaveGame.Text=if battle then "Return to lobby" else "Return to plaza"
+		local touch=UserInputService.TouchEnabled
+		local portrait=touch and gui.AbsoluteSize.X<480
+		local available=math.min(530,math.max(212,gui.AbsoluteSize.X-(if touch and not portrait then 190 else 20)))
+		local count=if currentPuzzle then #currentPuzzle.colors else 4
+		local maxColumns=math.min(count,math.max(2,math.floor((available-12)/54)))
+		local rows=math.ceil(count/maxColumns)
+		local columns=math.ceil(count/rows)
+		local cellHeight=if gui.AbsoluteSize.Y<400 and rows>1 then 52 else 65
+		local paletteWidth=math.min(available,columns*69+12)
+		local paletteHeight=rows*cellHeight+(rows-1)*4+12
+		bottom.Size=UDim2.fromOffset(paletteWidth,paletteHeight)
+		bottom.Position=UDim2.new(.5,0,1,if portrait then -94 else -8)
+		palette.Position,palette.Size=UDim2.fromOffset(6,6),UDim2.new(1,-12,1,-12)
+		paletteLayout.CellPadding=UDim2.fromOffset(4,4)
+		paletteLayout.CellSize=UDim2.new(1/columns,-4,0,cellHeight)
+		paletteLayout.FillDirectionMaxCells=columns
+		paletteLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
+		bottom.Visible=not reveal and playing and not optionsOpen
 	end
 	local moved, dismissed = false, false
 	local paintedAtPick
@@ -437,7 +474,10 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		skip.Visible = active == true
 		message.Size = UDim2.new(1, if active then -116 else -28, 0, 18)
 		message.TextScaled = active == true
-		if not active then return end
+		if not active then
+			if current and current.phase=="playing" and current.mode~="MosaicBattle" and currentPuzzle then title.Text=currentPuzzle.name .. (if current.mode=="Solo" then " · Solo" else " · Duo") end
+			return
+		end
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local painted = current.individual or 0
@@ -471,30 +511,64 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			viewResults.Size = UDim2.fromOffset(218, 42)
 		end
 	end
+	local celebratedCollection,celebratedReward
 	local function updateResult()
-		if not current or not currentPuzzle or current.phase ~= "complete" or current.mode == "MosaicBattle" then return end
-		local saved = savedProgress and savedProgress.lastSave
-		if not saved or saved.sessionId ~= current.sessionId or saved.roundId ~= current.roundId then
-			viewResults.Text = "View results"
-			resultTitle.Text = "Mosaic complete!"
-			resultTitle.TextColor3 = Theme.ink
-			saveStatus.Text = if savedProgress and savedProgress.status == "retrying" then "Save pending · Retrying…" else "Saving artwork…"
+		if not current or not currentPuzzle or current.phase~="complete" then return end
+		local saved=savedProgress and savedProgress.lastSave
+		local confirmed=saved and saved.sessionId==current.sessionId and saved.roundId==current.roundId
+		local battle=current.mode=="MosaicBattle"
+		rewardStat.Text=if confirmed then "+"..tostring(saved.reward or 0).."\nEarned" elseif battle and not current.rewardEligible then "+0\nEarned" else "—\nSaving"
+		local key=tostring(current.sessionId)..":"..tostring(current.roundId)
+		if confirmed and not reveal and resultsOpen and celebratedReward~=key then
+			celebratedReward=key
+			if (saved.reward or 0)>0 then glint(rewardStat) end
+			if onAchievement and not saved.collectionComplete then
+				if saved.personalBest then onAchievement("best")
+				elseif (saved.reward or 0)>0 then onAchievement("reward") end
+			end
+		end
+		if battle then return end
+		if not confirmed then
+			viewResults.Text="View results"
+			resultTitle.Text="Mosaic complete!"
+			resultTitle.TextColor3=Theme.ink
+			saveStatus.BackgroundTransparency=1
+			saveStatus.TextColor3=Theme.muted
+			saveStatus.Text=if savedProgress and savedProgress.status=="retrying" then "Save pending · Retrying…" else "Saving artwork…"
 			updateNext()
 			return
 		end
-		resultTitle.Text = if saved.collectionComplete then "★ Collection complete!" elseif saved.personalBest then "★ New personal best!" elseif saved.added then "Added to your museum!" else "Mosaic complete!"
-		resultTitle.TextColor3 = if saved.collectionComplete or saved.personalBest then Color3.fromRGB(139,94,27) else Theme.ink
-		viewResults.Text = if saved.added then "Collected! · View results" else "View results"
-		viewResults.Size = UDim2.fromOffset(if saved.added then 210 else 154, 42)
+		resultTitle.Text=if saved.collectionComplete then "★ Collection complete!" elseif saved.personalBest then "★ New personal best!" elseif saved.added then "Added to your museum!" else "Mosaic complete!"
+		resultTitle.TextColor3=if saved.collectionComplete or saved.personalBest then Color3.fromRGB(139,94,27) else Theme.purple
+		viewResults.Text=if saved.added then "Collected! · View results" else "View results"
+		viewResults.Size=UDim2.fromOffset(if saved.added then 210 else 154,42)
+		saveStatus.BackgroundTransparency=if saved.collectionComplete then 0 else 1
+		saveStatus.BackgroundColor3=Theme.gold
+		saveStatus.TextColor3=if saved.collectionComplete then Color3.fromRGB(108,72,20) else Theme.muted
 		for _, group in ipairs(Catalog.collections(catalog)) do
-			if group.collection.id == currentPuzzle.collectionId then
-				local count, percent = Art.totals(group.puzzles, savedProgress.completed)
-				saveStatus.Text = string.format("%s  ·  %d/%d collected  ·  %d%%", group.collection.name, count, #group.puzzles, percent)
+			if group.collection.id==currentPuzzle.collectionId then
+				local count, percent=Art.totals(group.puzzles,savedProgress.completed)
+				saveStatus.Text=string.format("%s  ·  %d/%d collected  ·  %d%%",group.collection.name,count,#group.puzzles,percent)
 				break
+			end
+		end
+		if saved.collectionComplete and not reveal and resultsOpen and celebratedCollection~=key then
+			celebratedCollection=key
+			if onAchievement then onAchievement("collection") end
+			if not reduced then
+				for index=1,12 do
+					local side=if index%2==0 then 1 else -1
+					local x=.5+side*(.35+(index%3)*.045)
+					local star=label(confetti,UDim2.fromScale(x,.05),UDim2.fromOffset(19,19),"★",Theme.title,18)
+					star.TextColor3,star.Rotation=Theme.gold,index*27
+					TweenService:Create(star,TweenInfo.new(1.4,Enum.EasingStyle.Sine,Enum.EasingDirection.Out,0,false,index*.055),{Position=UDim2.fromScale(x,.85),Rotation=side*140,TextTransparency=1}):Play()
+					Debris:AddItem(star,2.2)
+				end
 			end
 		end
 		updateNext()
 	end
+	round(saveStatus,10)
 	saveStatus.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 13 }, saveStatus)
 	function api:setAudioPreferences(preferences)
@@ -519,98 +593,104 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		local seconds = math.max(0, math.floor(duration))
 		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 	end
-	local function layoutDuoResults(data, puzzle)
-		local landscape = gui.AbsoluteSize.X >= gui.AbsoluteSize.Y
-		local width, height = if landscape then 480 else 340, if landscape then 250 else 434
-		resultDesignWidth, resultDesignHeight = width, height
-		resultsConstraint.MaxSize = Vector2.new(width, height)
-		results.AnchorPoint, results.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-		results.Size = UDim2.fromOffset(width, height)
+	local function layoutCozyResults(data,puzzle)
+		local duo=data.mode=="ClassicDuo"
+		local landscape=gui.AbsoluteSize.X>=gui.AbsoluteSize.Y
+		local width,height=if landscape then 520 else 340,if landscape then 281 else 442
+		if not duo then height-=44 end
+		resultDesignWidth,resultDesignHeight=width,height
+		resultsConstraint.MaxSize=Vector2.new(width,height)
+		results.AnchorPoint,results.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.5)
+		results.Size=UDim2.fromOffset(width,height)
 		fitResults()
-		local artSize = if landscape then 192 else 156
-		duoArtwork.Position = UDim2.fromOffset(if landscape then 12 else (width - artSize) / 2, 40)
-		duoArtwork.Size = UDim2.fromOffset(artSize, artSize)
-		duoArtwork.Visible = puzzle ~= nil
-		if puzzle and artworkId ~= puzzle.id then
-			duoArtwork:ClearAllChildren()
-			round(duoArtwork, 12)
-			Art.thumbnail(duoArtwork, puzzle)
-			artworkId = puzzle.id
+		local artSize=if landscape then 194 else 150
+		showArtwork(puzzle,UDim2.fromOffset(if landscape then 12 else (width-artSize)/2,40),UDim2.fromOffset(artSize,artSize))
+		showPortraits(data,landscape,width,artSize)
+		resultTitle.Position,resultTitle.Size,resultTitle.TextSize=UDim2.fromOffset(10,5),UDim2.new(1,-56,0,30),22
+		resultTitle.TextScaled=true
+		local x=if landscape then 218 else 12
+		local columnWidth=width-x-12
+		local y=if landscape then 40 else 194
+		local function place(control,offset,h)
+			control.Position,control.Size=UDim2.fromOffset(x,y+offset),UDim2.fromOffset(columnWidth,h)
 		end
-		local x = if landscape then 216 else 12
-		local columnWidth = width - x - 12
-		local y = if landscape then 40 else 200
-		local function place(control, offset, h)
-			control.Position, control.Size = UDim2.fromOffset(x, y + offset), UDim2.fromOffset(columnWidth, h)
+		place(summary,0,24)
+		summary.Text=puzzle and puzzle.name or "Mosaic"
+		summary.Font,summary.TextSize=Theme.title,16
+		local statsWidth=math.floor((columnWidth-10)/3)
+		for index,control in ipairs({timeStat,duoTiles,rewardStat}) do
+			control.Position,control.Size=UDim2.fromOffset(x+(index-1)*(statsWidth+5),y+27),UDim2.fromOffset(statsWidth,49)
+			control.Visible=true
 		end
-		place(summary, 0, 24)
-		summary.Text = (puzzle and puzzle.name or "Mosaic") .. " · " .. formatTime(data.completionTime)
-		place(duoTiles, 24, 18)
-		duoTiles.Text = string.format("Together · %d tiles painted", data.completed)
-		place(contributions, 42, 26)
-		local partner = if data.partnerName and data.partnerName ~= "" then data.partnerName else "Partner"
-		contributions.Text = string.format("You: %d tiles  ·  %s: %d tiles", data.individual or 0, partner, data.partnerIndividual or 0)
-		place(saveStatus, 68, 20)
-		place(nextStatus, 88, 24)
-		place(choose, 114, 42)
-		local half = math.floor((columnWidth - 6) / 2)
-		replay.Position, replay.Size = UDim2.fromOffset(x, y + 160), UDim2.fromOffset(half, 42)
-		leaveResults.Position, leaveResults.Size = UDim2.fromOffset(x + half + 6, y + 160), UDim2.fromOffset(columnWidth - half - 6, 42)
-		leaveResults.Text = "Return to lobby"
-		soloResult.Visible = false
-		for _, card in ipairs(battleResults) do card.Visible = false end
-		nextStatus.Visible, duoTiles.Visible, contributions.Visible = true, true, true
-		updateNext()
-	end
-	local function resetResultsLayout()
-		resultDesignWidth, resultDesignHeight = nil, nil
-		resultsConstraint.MaxSize = Vector2.new(380, 266)
-		results.AnchorPoint, results.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -12)
-		summary.Position, summary.Size = UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 36)
-		saveStatus.Position, saveStatus.Size = UDim2.fromOffset(12, 119), UDim2.new(1, -24, 0, 21)
-		choose.Position, choose.Size = UDim2.new(0, 10, 1, -122), UDim2.new(1, -20, 0, 38)
-		duoArtwork.Visible, duoTiles.Visible, nextStatus.Visible, contributions.Visible = false, false, false, false
-		for _, card in ipairs(battleResults) do card.Visible = false end
-		leaveResults.Text = "Return to plaza"
-		fitResults()
+		rewardStat.TextXAlignment=Enum.TextXAlignment.Right
+		timeStat.Text=formatTime(data.completionTime).."\nTime"
+		duoTiles.Text=if duo then string.format("%d\nTogether",data.completed) else string.format("%d\nTiles",data.completed)
+		local offset=80
+		contributions.Visible,nextStatus.Visible=duo,duo
+		if duo then
+			place(contributions,offset,22)
+			local partner=if data.partnerName and data.partnerName~="" then data.partnerName else "Partner"
+			contributions.Text=string.format("You: %d tiles  ·  %s: %d tiles",data.individual or 0,partner,data.partnerIndividual or 0)
+			offset+=24
+		end
+		place(saveStatus,offset,25)
+		offset+=27
+		if duo then place(nextStatus,offset,18) offset+=20 end
+		place(choose,offset,40)
+		local half=math.floor((columnWidth-6)/2)
+		replay.Position,replay.Size=UDim2.fromOffset(x,y+offset+44),UDim2.fromOffset(half,40)
+		leaveResults.Position,leaveResults.Size=UDim2.fromOffset(x+half+6,y+offset+44),UDim2.fromOffset(columnWidth-half-6,40)
+		leaveResults.Text=if duo then "Return to lobby" else "Return to plaza"
+		for _,card in ipairs(battleResults) do card.Visible=false end
 	end
 	local function battleOutcome(data)
 		if data.battleReason == "unready" then return "Match canceled" end
 		if data.winner == 0 then return "Draw" end
 		return data.teams[data.winner].name .. " wins!"
 	end
-	local function layoutBattleResults(data)
-		local landscape = gui.AbsoluteSize.X >= gui.AbsoluteSize.Y
-		local width, height = if landscape then 460 else 340, if landscape then 222 else 248
-		resultDesignWidth, resultDesignHeight = width, height
-		resultsConstraint.MaxSize = Vector2.new(width, height)
-		results.AnchorPoint, results.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-		results.Size = UDim2.fromOffset(width, height)
+	local function layoutBattleResults(data,puzzle)
+		local landscape=gui.AbsoluteSize.X>=gui.AbsoluteSize.Y
+		local width,height=if landscape then 550 else 340,if landscape then 272 else 356
+		resultDesignWidth,resultDesignHeight=width,height
+		resultsConstraint.MaxSize=Vector2.new(width,height)
+		results.AnchorPoint,results.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.5)
+		results.Size=UDim2.fromOffset(width,height)
 		fitResults()
-		duoArtwork.Visible, duoTiles.Visible, contributions.Visible, nextStatus.Visible = false, false, false, false
-		soloResult.Visible, saveStatus.Visible, choose.Visible = false, false, false
-		resultTitle.Text = battleOutcome(data)
-		resultTitle.BackgroundTransparency = 1
-		resultTitle.TextColor3 = if data.winner == 1 then CORAL elseif data.winner == 2 then SKY else INK
-		local reason = if data.battleReason == "forfeit" then "Player left" elseif data.battleReason == "time" then "Time limit reached" elseif data.battleReason == "unready" then "A full team did not arrive" else "Race completed"
-		summary.Position, summary.Size = UDim2.fromOffset(10, 32), UDim2.new(1, -20, 0, 26)
-		summary.Text = reason .. " · " .. formatTime(data.completionTime)
-		local half = math.floor((width - 28) / 2)
-		for index, card in ipairs(battleResults) do
-			local team = data.teams[index]
-			local percentage = if team.total == 0 then 0 else math.floor(team.completed * 100 / team.total)
-			local time = if team.completionTime ~= nil then "Finished in " .. formatTime(team.completionTime) else "Incomplete"
-			local lines = { string.format("%s · %d%%", team.name, percentage), string.format("%d/%d tiles · %s", team.completed, team.total, time) }
-			for _, score in ipairs(data.scores) do
-				if score.team == index then table.insert(lines, string.format("%s: %d", score.name, score.count)) end
+		showPortraits(data,landscape,width,0)
+		duoTiles.Visible,contributions.Visible,nextStatus.Visible=false,false,false
+		saveStatus.Visible,choose.Visible,timeStat.Visible=false,false,false
+		rewardStat.Visible=true
+		local artSize=if landscape then 170 else 88
+		showArtwork(puzzle,UDim2.fromOffset(if landscape then 12 else (width-artSize)/2,37),UDim2.fromOffset(artSize,artSize))
+		local x=if landscape then 194 else 10
+		local y=if landscape then 38 else 129
+		local columnWidth=width-x-10
+		resultTitle.Position,resultTitle.Size,resultTitle.TextSize=UDim2.fromOffset(8,5),UDim2.new(1,-56,0,30),20
+		resultTitle.Text=battleOutcome(data)
+		resultTitle.BackgroundTransparency=1
+		resultTitle.TextColor3=if data.winner==data.team then Color3.fromRGB(139,94,27) elseif data.winner==1 then CORAL elseif data.winner==2 then SKY else INK
+		local reason=if data.battleReason=="forfeit" then "Player left" elseif data.battleReason=="time" then "Time limit reached" elseif data.battleReason=="unready" then "A full team did not arrive" else "Race completed"
+		summary.Position,summary.Size=UDim2.fromOffset(x,y),UDim2.fromOffset(columnWidth,34)
+		summary.Text=(if data.completed==data.total then "" else "Target · ")..(puzzle and puzzle.name or "Mosaic").."\n"..reason.." · "..formatTime(data.completionTime)
+		summary.Font,summary.TextSize=Theme.body,12
+		local half=math.floor((columnWidth-8)/2)
+		for index,card in ipairs(battleResults) do
+			local team=data.teams[index]
+			local percentage=if team.total==0 then 0 else math.floor(team.completed*100/team.total)
+			local time=if team.completionTime~=nil then "Finished in "..formatTime(team.completionTime) else "Incomplete"
+			local lines={string.format("%s · %d%%",team.name,percentage),string.format("%d/%d tiles · %s",team.completed,team.total,time)}
+			for _,score in ipairs(data.scores) do
+				if score.team==index then table.insert(lines,string.format("%s: %d",score.name,score.count)) end
 			end
-			card.Text, card.Visible = table.concat(lines, "\n"), true
-			card.Position, card.Size = UDim2.fromOffset(10 + (index - 1) * (half + 8), 62), UDim2.fromOffset(half, height - 122)
+			card.Text,card.Visible=table.concat(lines,"\n"),true
+			card.Position,card.Size=UDim2.fromOffset(x+(index-1)*(half+8),y+37),UDim2.fromOffset(half,94)
 		end
-		replay.Position, replay.Size = UDim2.fromOffset(10, height - 52), UDim2.fromOffset(half, 42)
-		leaveResults.Position, leaveResults.Size = UDim2.fromOffset(18 + half, height - 52), UDim2.fromOffset(half, 42)
-		leaveResults.Text = "Return to lobby"
-		viewResults.Text, viewResults.Size = battleOutcome(data) .. " · View results", UDim2.fromOffset(238, 42)
+		rewardStat.Position,rewardStat.Size=UDim2.fromOffset(x,y+136),UDim2.fromOffset(columnWidth,36)
+		rewardStat.TextXAlignment=Enum.TextXAlignment.Center
+		replay.Position,replay.Size=UDim2.fromOffset(x,height-45),UDim2.fromOffset(half,40)
+		leaveResults.Position,leaveResults.Size=UDim2.fromOffset(x+half+8,height-45),UDim2.fromOffset(half,40)
+		leaveResults.Text="Return to lobby"
+		viewResults.Text,viewResults.Size=battleOutcome(data).." · View results",UDim2.fromOffset(238,42)
 	end
 	local function updateClock()
 		local now = workspace:GetServerTimeNow()
@@ -633,8 +713,6 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			if second > 0 then
 				playTick(tostring(current.sessionId) .. ":" .. current.roundId .. ":" .. current.roundStartedAt, second)
 			end
-		elseif current.phase == "playing" and current.mode == "Solo" then
-			individual.Text = (if compact() then "" else "Elapsed  ") .. formatTime(elapsed)
 		elseif current.phase == "playing" and current.mode == "MosaicBattle" then
 			individual.Text = "Elapsed " .. formatTime(math.min(elapsed, current.roundLimit))
 				.. "   •   Limit " .. formatTime(current.roundLimit)
@@ -683,31 +761,46 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		end
 	end)
 	local function makePalette(puzzle, id)
-		for _, item in pairs(buttons) do item.button:Destroy() end
+		for _, item in pairs(buttons) do item.cell:Destroy() end
 		buttons = {}
-		paletteLayout.CellSize = UDim2.new(1 / #puzzle.colors, -4, 1, 0)
 		for order, entry in ipairs(puzzle.colors) do
-			local colorButton = button(palette, entry.key, UDim2.new(), UDim2.new())
-			colorButton.Name, colorButton.LayoutOrder, colorButton.BackgroundColor3 = "Color_" .. entry.key, order, entry.color
-			colorButton.TextColor3 = if (entry.color.R * 0.299 + entry.color.G * 0.587 + entry.color.B * 0.114) < 0.45 then Color3.new(1, 1, 1) else INK
-			colorButton.TextSize = 20
-			local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, colorButton)
-			buttons[entry.key] = { button = colorButton, stroke = stroke }
+			local cell=make("Frame",{Name="Swatch_"..entry.key,LayoutOrder=order,BackgroundColor3=PAPER,BorderSizePixel=0},palette)
+			round(cell,12)
+			local colorButton=button(cell,entry.key,UDim2.fromOffset(3,3),UDim2.new(1,-6,1,-22))
+			colorButton.Name,colorButton.BackgroundColor3="Color_"..entry.key,entry.color
+			local function linear(c) return if c<=.04045 then c/12.92 else ((c+.055)/1.055)^2.4 end
+			local luma=linear(entry.color.R)*.2126+linear(entry.color.G)*.7152+linear(entry.color.B)*.0722
+			colorButton.TextColor3=if luma<.21 then Color3.new(1,1,1) else Color3.fromRGB(38,31,46)
+			colorButton.Font,colorButton.TextSize=Theme.title,24
+			local stroke=make("UIStroke",{ApplyStrokeMode=Enum.ApplyStrokeMode.Border},colorButton)
+			local count=label(cell,UDim2.new(0,0,1,-18),UDim2.new(1,0,0,17),"",Theme.bold,11)
+			count.Name="Remaining_"..entry.key
+			count.TextScaled=true
+			make("UITextSizeConstraint",{MaxTextSize=12},count)
+			buttons[entry.key]={cell=cell,button=colorButton,stroke=stroke,count=count}
 			colorButton.Activated:Connect(function()
-				if current and (current.phase == "playing" or current.phase == "countdown" or current.phase == "preparing") and table.find(current.allowedColors, entry.key) then
-					if skip.Visible and (current.remaining[entry.key] or 0) > 0 then
-						paintedAtPick = current.individual or 0
-					end
-					onAction("select", entry.key)
+				if current and (current.phase=="playing" or current.phase=="countdown" or current.phase=="preparing") and table.find(current.allowedColors,entry.key) and (current.remaining[entry.key] or 0)>0 then
+					if skip.Visible then paintedAtPick=current.individual or 0 end
+					onAction("select",entry.key)
 				end
 			end)
 		end
-		paletteId = id
+		paletteId=id
 	end
 	function api:setReveal(value)
 		if reveal == value then return end
 		reveal = value
+		rewardVisuals.Visible=not value
+		if value then
+			rewardToast.Visible,wallet.Visible=false,false
+			confetti:ClearAllChildren()
+		end
 		if current then self:update(current, currentPuzzle) end
+	end
+	function api:finishReveal()
+		if not current or current.phase~="complete" then return end
+		resultsOpen=true
+		self:setReveal(false)
 	end
 	function api:update(data, puzzle)
 		local sameRound = current and current.sessionId == data.sessionId and current.roundId == data.roundId
@@ -743,7 +836,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			item.base.Visible, item.caption.Visible = battleRound, battleRound
 			if battleRound then
 				local team = data.teams[index]
-				item.bar.Size = UDim2.fromScale(fraction(team), 1)
+				setBar(item.bar, fraction(team), sameRound == true)
 				item.caption.Text = string.format("%s %d%%", team.name, math.floor(fraction(team) * 100))
 			end
 		end
@@ -763,7 +856,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			title.Text = if solo then "SOLO STUDIO" else "MOSAIC ARENA"
 			message.Text = data.message or ""
 			progress.Text, individual.Text = "", ""
-			fill.Size = UDim2.fromScale(0, 1)
+			setBar(fill,0,false)
 			layoutHud()
 			confetti:ClearAllChildren()
 			return
@@ -776,7 +869,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			confetti:ClearAllChildren()
 			return
 		end
-		title.Text = if solo then "SOLO STUDIO" elseif battleRound then "MOSAIC BATTLE  •  " .. data.teams[data.team].name else "DUO MOSAIC"
+		title.Text = if battleRound then "Mosaic Battle · " .. data.teams[data.team].name elseif puzzle then puzzle.name .. (if solo then " · Solo" else " · Duo") else (if solo then "Solo Studio" else "Classic Duo")
 		if selecting then
 			gallery:update(data)
 			layoutHud()
@@ -801,58 +894,37 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			progress.Text = ""
 			individual.Text = if data.phase == "waiting" then "Waiting for all four players…" elseif data.phase == "countdown" then "Get ready to paint" else "Elapsed " .. formatTime(data.completionTime)
 			updateClock()
-		elseif solo then
-			progress.Text = if compact() then string.format("%d%% · %d/%d", math.floor(fraction * 100), data.completed, data.total) else string.format("%d%% complete  •  %d / %d tiles", math.floor(fraction * 100), data.completed, data.total)
-			individual.Text = (if compact() then "" else "Elapsed  ") .. formatTime(data.completionTime)
-			updateClock()
 		else
-			progress.Text = string.format("Together  %d / %d tiles", data.completed, data.total)
-			individual.Text = if compact() then string.format("You %d · %d", data.individual, data.partnerIndividual) else string.format("Tiles painted  •  You %d  /  Partner %d", data.individual, data.partnerIndividual)
+			progress.Text=string.format("%d%% complete",math.floor(fraction*100))
+			individual.Text=string.format("%d / %d tiles",data.completed,data.total)
 		end
-		fill.Size = UDim2.fromScale(fraction, 1)
-		for key, item in pairs(buttons) do
-			local allowed = table.find(data.allowedColors, key) ~= nil
-			local hasTiles = (data.remaining[key] or 0) > 0
-			local selected = key == data.selected and allowed
-			item.button.BackgroundTransparency = if not allowed then 0.72 elseif hasTiles then 0 else 0.38
-			item.button.TextTransparency = if not allowed then 0.65 elseif hasTiles then 0 else 0.25
-			item.stroke.Color = if selected then INK else PAPER
-			item.stroke.Thickness = if selected then 3 else 1
+		setBar(fill,fraction,sameRound==true)
+		for key,item in pairs(buttons) do
+			local allowed=table.find(data.allowedColors,key)~=nil
+			local remaining=data.remaining[key] or 0
+			local selected=key==data.selected and allowed and remaining>0
+			item.cell.BackgroundColor3=if selected then Theme.lavender else PAPER
+			item.button.BackgroundTransparency=if not allowed then .65 elseif remaining==0 then .25 else 0
+			item.button.TextTransparency=if not allowed then .5 else 0
+			item.button.AutoButtonColor=allowed and remaining>0
+			item.stroke.Color=if selected then Theme.purple else PAPER
+			item.stroke.Thickness=if selected then 3 else 1
+			item.count.Text=if remaining==0 then "✓ Done" elseif not allowed then tostring(remaining).." · partner" else tostring(remaining).." left"
+			item.count.TextColor3=if remaining==0 or selected then Theme.teal else Theme.muted
 		end
 		if completed then
 			saveStatus.Visible = not battleRound
 			local won = battleRound and data.winner == data.team
-			local resultHeight = if battleRound then math.clamp(gui.AbsoluteSize.Y - 18, 196, 266) else 266
-			results.Size = UDim2.new(0.84, 0, 0, resultHeight)
-			resultTitle.Text = if battleRound then (if won then "★ Victory" elseif data.winner == 0 then "Draw" else "Defeat")
-				elseif solo then "Solo mosaic complete!" else "Mosaic complete!"
-			updateResult()
-			if battleRound then resultTitle.TextColor3 = if won then Color3.fromRGB(139,94,27) else INK end
-			resultTitle.BackgroundTransparency = if battleRound then 0 else 1
-			resultTitle.BackgroundColor3 = if won then Color3.fromRGB(205, 235, 210) elseif battleRound and data.winner == 0 then Color3.fromRGB(224, 218, 243) else Color3.fromRGB(248, 218, 226)
-			choose.Visible = not battleRound
-			choose.Text = if solo then "Paint another mosaic" else "Paint another together"
-			replay.Position = UDim2.new(0, 10, 1, if battleRound then -94 else -80)
-			replay.Size = UDim2.new(1, -20, 0, if battleRound then 42 else 32)
-			leaveResults.Position = UDim2.new(0, 10, 1, if battleRound then -47 else -43)
-			leaveResults.Size = UDim2.new(1, -20, 0, if battleRound then 40 else 32)
-			summary.Text = (puzzle and puzzle.name or "Mosaic") .. "  •  " .. (
-				if solo then "Time  " .. formatTime(data.completionTime) else formatTime(data.completionTime) .. " playing together"
-			)
-			soloResult.Visible = solo
-			soloResult.Text = string.format("100%% complete  •  %d tiles painted", data.completed)
+			resultTitle.BackgroundTransparency=1
+			choose.Visible=not battleRound
+			choose.Text=if solo then "Paint another mosaic" else "Paint another together"
 			replay.Text = if battleRound then (if not data.canRematch then "Rematch unavailable" elseif data.votedRematch then string.format("Cancel rematch  %d / 4", data.rematches) else string.format("Rematch  %d / 4", data.rematches))
 				elseif data.active then "Replay this puzzle" else "Waiting for another player"
 			replay.AutoButtonColor = not battleRound or data.canRematch
 			replay.TextTransparency = if battleRound and not data.canRematch then 0.42 else 0
-			if data.mode == "ClassicDuo" then
-				layoutDuoResults(data, puzzle)
-			elseif battleRound then
-				layoutBattleResults(data)
-			else
-				resetResultsLayout()
-			end
-			if displayedRound ~= roundKey then
+			if battleRound then layoutBattleResults(data,puzzle) else layoutCozyResults(data,puzzle) end
+			updateResult()
+			if not reveal and displayedRound ~= roundKey then
 				displayedRound = roundKey
 				if puzzle and (not battleRound or won) then celebrate(if battleRound then data.team else nil, puzzle) end
 			end
