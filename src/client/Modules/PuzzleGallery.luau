@@ -8,8 +8,7 @@ local INK = Theme.ink
 local MUTED = Theme.muted
 local PAPER = Theme.cream
 local SAGE = Color3.fromRGB(61, 122, 87)
-local MINT = Color3.fromRGB(199, 224, 205)
-local TAB_COLORS = { MINT, Color3.fromRGB(239, 228, 237), Color3.fromRGB(247, 232, 209) }
+local TAB_COLORS = { Theme.mintLight, Theme.blush, Theme.goldLight, Theme.lavender }
 local PARTNER = Color3.fromRGB(162, 111, 156)
 local Art = require(script.Parent:WaitForChild("ArtworkUI"))
 local make, corner, text, button = Art.make, Art.corner, Art.text, Art.button
@@ -67,7 +66,7 @@ function Gallery.mount(parent, catalog, onAction)
 			local mark = text(preview, "?", 44, Enum.Font.GothamBold)
 			mark.Size, mark.TextXAlignment, mark.TextColor3 = UDim2.fromScale(1, 1), Enum.TextXAlignment.Center, Color3.fromRGB(164, 134, 176)
 		end
-		local title = text(card, name, 18, Enum.Font.GothamBold)
+		local title = text(card, name, 18, Theme.title)
 		local detail = text(card, "", 14)
 		detail.TextColor3 = MUTED
 		for _, label in ipairs({ title, detail }) do
@@ -197,7 +196,10 @@ function Gallery.mount(parent, catalog, onAction)
 			if card.button.Visible then visiblePuzzles += 1 end
 		end
 		empty.Visible = visiblePuzzles == 0
-		for key, filterButton in pairs(filterButtons) do filterButton.BackgroundColor3 = if key == filter then MINT else Color3.fromRGB(235, 241, 231) end
+		for key, filterButton in pairs(filterButtons) do
+			filterButton.BackgroundColor3 = if key == filter then Theme.purple else Theme.lavender
+			filterButton.TextColor3 = if key == filter then Theme.paper else Theme.ink
+		end
 		list.CanvasPosition = Vector2.zero
 		updateCanvas()
 	end
@@ -219,7 +221,7 @@ function Gallery.mount(parent, catalog, onAction)
 			local mark = text(preview, "?", 56, Enum.Font.GothamBold)
 			mark.Size, mark.TextXAlignment, mark.TextColor3 = UDim2.fromScale(1, 1), Enum.TextXAlignment.Center, Color3.fromRGB(164, 134, 176)
 		end
-		local name = text(cardButton, entry.name, 14, Enum.Font.GothamBold)
+		local name = text(cardButton, entry.name, 14, Theme.title)
 		name.Size = UDim2.new(1, -16, 0, 20)
 		local meta = text(cardButton, if puzzle then string.format("%s  •  %d × %d", entry.difficulty, entry.width, entry.height) else "A surprise from all puzzles", 11)
 		meta.Size, meta.TextColor3 = UDim2.new(1, -16, 0, 18), MUTED
@@ -324,6 +326,7 @@ function Gallery.mount(parent, catalog, onAction)
 			local card = collectionCards[index]
 			card.detail.Text = caption
 			card.fill.Size = UDim2.fromScale(fraction, 1)
+			card.fill.BackgroundColor3=if fraction==1 then Theme.gold else Theme.mint
 		end
 		updateHeader()
 		if page == 0 then adjustLayout() end
@@ -398,7 +401,8 @@ function Gallery.mount(parent, catalog, onAction)
 				end
 			end
 			local mine, theirs = data.seat ~= 0 and id == choice, not solo and data.seat ~= 0 and data.active and id == data.partnerVote
-			card.outline.Color = if mine and theirs then SAGE elseif mine then Color3.fromRGB(105, 156, 123) elseif theirs then PARTNER else Color3.fromRGB(224, 224, 216)
+			card.outline.Color = if mine and theirs then SAGE elseif mine then Theme.purple elseif theirs then PARTNER else Theme.line
+			card.button.BackgroundColor3=if mine and theirs then Theme.mintLight elseif mine then Theme.lavender elseif theirs then Theme.blush else Theme.paper
 			card.outline.Thickness = if mine or theirs then 3 else 1
 			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Partner's pick" else ""
 			if progress.showTutorial and id == "CozyCat" and not theirs then

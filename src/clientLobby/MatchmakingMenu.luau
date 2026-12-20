@@ -55,7 +55,7 @@ local function button(parent, text, position, size, color)
 end
 
 function Menu.mount(playerGui, send, onVisibilityChanged)
-	local gui = make("ScreenGui", { Name = "MosaicMatchmaking", ResetOnSpawn = false, DisplayOrder = 6 }, playerGui)
+	local gui = make("ScreenGui", { Name = "MosaicMatchmaking", ResetOnSpawn = false, DisplayOrder = 6, ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ClipToDeviceSafeArea=true,ZIndexBehavior=Enum.ZIndexBehavior.Sibling }, playerGui)
 	local panel = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.92, 0.92), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false, Active = true,
@@ -93,6 +93,7 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 	local chip = button(gui, "Play", UDim2.new(0.5, 0, 1, -16), UDim2.fromOffset(186, 52), MINT)
 	chip.AnchorPoint = Vector2.new(0.5, 1)
 	chip.BackgroundColor3,chip.TextColor3,chip.Font=Theme.purple,Theme.paper,Theme.title
+	local playIcon=Theme.icon(chip,"Play",UDim2.new(0,16,.5,-12),UDim2.fromOffset(24,24),Theme.paper)
 	chip.Visible = false
 	local toast = label(gui, "", UDim2.new(0.5, 0, 0.88, 0), UDim2.new(0.82, 0, 0, 44), 14, true)
 	toast.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -103,6 +104,7 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 
 	local state: QueueStatus = {}
 	local inLobby, opened, friends = false, false, false
+	local externalOverlay = false
 	local flashId, elapsed = 0, 0
 	local suggestedFriend, showSuggestion
 	local prompting = false
@@ -213,16 +215,18 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 	end
 	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	local function render()
-		panel.Visible = inLobby and opened
+		panel.Visible = inLobby and opened and not externalOverlay
 		if panel.Visible ~= wasOpen then
 			wasOpen = panel.Visible
+			if wasOpen then Theme.enter(panel) end
 			if onVisibilityChanged then onVisibilityChanged(wasOpen) end
 		end
-		chip.Visible = inLobby and not opened
+		chip.Visible = inLobby and not opened and not externalOverlay
 		local busy = state.joinedAt or state.invite or state.partner or state.restoring
 		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
-		chip.Size = UDim2.fromOffset(246, 46)
-		chip.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -98 else -16)
+		chip.Size = UDim2.fromOffset(math.min(334,math.max(222,gui.AbsoluteSize.X-30)),50)
+		chip.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -98 else -20)
+		playIcon.Visible=not state.partner
 		chip.TextSize = if busy then 14 else 20
 		hide.Text = "Hide"
 		partyRows.Visible = state.partyMembers ~= nil
@@ -324,6 +328,11 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		if not visible then
 			state, opened, friends = {}, false, false
 		end
+		render()
+	end
+	function api:setExternalOverlay(visible)
+		if externalOverlay==visible then return end
+		externalOverlay=visible
 		render()
 	end
 	function api:update(data: QueueStatus, open)

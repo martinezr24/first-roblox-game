@@ -66,7 +66,9 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 		return makePart(name, size, position + origin, color, parent)
 	end
 	local garden = part("Garden", if battleTeam then Vector3.new(80, 4, 106) else Vector3.new(120, 4, 120), Vector3.new(0, TOP - 2, 0), Color3.fromRGB(198, 220, 195), world)
-	garden.Material = Enum.Material.Grass
+	-- A stylized, matte surface keeps tiny texture noise away from the
+	-- numbered artwork, especially at lower mobile graphics levels.
+	garden.Material = Enum.Material.SmoothPlastic
 	local canvasFrame = part("CanvasFrame", Vector3.new(CANVAS + 3, 0.5, CANVAS + 3), Vector3.new(0, TOP + 0.25, 0), if battleTeam == 1 then Color3.fromRGB(224, 153, 159) elseif battleTeam == 2 then Color3.fromRGB(137, 187, 219) else Color3.fromRGB(192, 169, 149), world)
 	for _, x in ipairs(if battleTeam then { if battleTeam == 1 then -37 else 37 } else {}) do
 		for _, z in ipairs({-47, 0, 47}) do

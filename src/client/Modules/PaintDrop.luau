@@ -14,19 +14,23 @@ end
 function Drop.icon(parent, position, size, layer)
 	local root = frame(parent,position,size,Theme.mint,0,0,layer)
 	root.Name,root.BackgroundTransparency = "PaintDropIcon",1
-	local tip = frame(root,UDim2.fromScale(.28,.09),UDim2.fromScale(.44,.47),Theme.mint,.18,45,layer)
-	local body = frame(root,UDim2.fromScale(.09,.25),UDim2.fromScale(.82,.68),Theme.mint,.5,0,layer)
+	local outline=Color3.fromRGB(38,105,151)
+	frame(root,UDim2.fromScale(.28,.095),UDim2.fromScale(.44,.49),outline,.17,45,layer)
+	frame(root,UDim2.fromScale(.075,.26),UDim2.fromScale(.85,.69),outline,.5,0,layer)
+	local tip = frame(root,UDim2.fromScale(.30,.11),UDim2.fromScale(.39,.45),Theme.paper,.18,45,layer)
+	local body = frame(root,UDim2.fromScale(.13,.25),UDim2.fromScale(.74,.62),Theme.paper,.5,0,layer)
 	for _, shape in ipairs({tip,body}) do
 		local gradient = Instance.new("UIGradient")
-		gradient.Color = ColorSequence.new(Theme.mint,Color3.fromRGB(125,101,212))
+		gradient.Color = ColorSequence.new(Color3.fromRGB(150,245,231),Color3.fromRGB(104,98,201))
 		gradient.Rotation,gradient.Parent = 110,shape
 	end
-	frame(root,UDim2.fromScale(.27,.37),UDim2.fromScale(.15,.24),Theme.paper,.5,24,layer)
+	frame(root,UDim2.fromScale(.25,.34),UDim2.fromScale(.14,.25),Theme.paper,.5,24,layer)
+	frame(root,UDim2.fromScale(.41,.23),UDim2.fromScale(.075,.09),Theme.paper,.5,20,layer)
 	return root
 end
 function Drop.balance(parent, position, size, layer)
 	local root = frame(parent,position,size,Theme.mintLight,.32,0,layer)
-	Drop.icon(root,UDim2.fromOffset(5,3),UDim2.fromOffset(22,22),layer)
+	Drop.icon(root,UDim2.new(0,5,.5,-11),UDim2.fromOffset(22,22),layer)
 	local text=Instance.new("TextLabel")
 	text.Name,text.Position,text.Size="Amount",UDim2.fromOffset(28,0),UDim2.new(1,-32,1,0)
 	text.BackgroundTransparency,text.TextColor3,text.Font,text.TextSize=1,Theme.teal,Theme.title,19

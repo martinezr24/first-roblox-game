@@ -83,6 +83,10 @@ function Geometry.path(parent, start, finish, width, colors)
 	local step = length / tiles
 	local center = (start + finish) / 2
 	Geometry.part(parent, "PathBed", Vector3.new(width, 0.16, length), CFrame.lookAt(center, center + direction), Geometry.colors.cream, true)
+	local pathFrame=CFrame.lookAt(center,center+direction)
+	for _,side in ipairs({-1,1}) do
+		Geometry.part(parent,"PathTrim",Vector3.new(.18,.035,length),pathFrame*CFrame.new(side*(width/2-.1),.095,0),Geometry.colors.gold:Lerp(Geometry.colors.cream,.5))
+	end
 	for i = 1, tiles do
 		local point = start + direction * ((i - 0.5) * step) + Vector3.new(0, 0.095, 0)
 		local frame = CFrame.lookAt(point, point + direction)

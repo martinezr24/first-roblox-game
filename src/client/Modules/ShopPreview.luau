@@ -1,83 +1,136 @@
--- Small original 3D samples, created only for the open product preview.
+-- One live preview per open product. Static storefront illustrations are
+-- intentionally lightweight. No avatar or marketplace asset requests.
 local TweenService = game:GetService("TweenService")
-local Theme = require(game:GetService("ReplicatedStorage").Shared.DesignTokens)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Theme = require(Shared.DesignTokens)
+local Environments = require(Shared.PaintingEnvironments)
 local Preview = {}
+
 function Preview.mount(parent,item,reduced)
 	local tweens={}
 	local function animate(target,info,goal)
 		local tween=TweenService:Create(target,info,goal)
 		table.insert(tweens,tween)
-		tween:Play()
 	end
 	local viewport=Instance.new("ViewportFrame")
-	viewport.Size,viewport.BackgroundColor3=UDim2.fromScale(1,1),item.tint:Lerp(Theme.cream,.65)
-	viewport.Ambient,viewport.LightColor,viewport.LightDirection=Theme.cream,Theme.paper,Vector3.new(-1,-1,-1)
+	viewport.Name="LiveCosmeticPreview"
+	viewport.Size,viewport.BackgroundColor3=UDim2.fromScale(1,1),item.tint:Lerp(Theme.cream,.48)
+	viewport.BorderSizePixel=0
+	viewport.Ambient=Color3.fromRGB(130,128,150)
+	viewport.LightColor=Color3.fromRGB(236,225,211)
+	viewport.LightDirection=Vector3.new(-1,-1,-.7)
 	viewport.Parent=parent
 	local camera=Instance.new("Camera")
-	camera.FieldOfView=36
-	camera.CFrame=CFrame.lookAt(Vector3.new(6,5,9),Vector3.new(0,1,0))
+	camera.FieldOfView=35
+	local avatarPreview=item.category=="Player trails" or item.category=="Brush skins" or item.category=="Companions"
+	local side=if avatarPreview then -1 else 1
+	camera.CFrame=CFrame.lookAt(Vector3.new(5,4.5,side*9),Vector3.new(0,1.05,0))
 	camera.Parent=viewport
 	viewport.CurrentCamera=camera
 	local function part(size,position,color,shape)
 		local object=Instance.new("Part")
 		object.Size,object.CFrame,object.Color=size,position,color
 		object.Shape,object.Anchored=shape or Enum.PartType.Block,true
-		object.CanCollide,object.CanTouch,object.CanQuery=false,false,false
+		object.CanCollide,object.CanTouch,object.CanQuery,object.CastShadow=false,false,false,false
 		object.Material,object.Parent=Enum.Material.SmoothPlastic,viewport
 		return object
 	end
-	local base=part(Vector3.new(.35,5,5),CFrame.new(0,-.25,0)*CFrame.Angles(0,0,math.pi/2),Theme.cream,Enum.PartType.Cylinder)
+	local function disc(radius,height,y,color)
+		return part(Vector3.new(height,radius,radius),CFrame.new(0,y,0)*CFrame.Angles(0,0,math.pi/2),color,Enum.PartType.Cylinder)
+	end
+	disc(5.4,.32,-.28,item.tint:Lerp(Theme.ink,.3))
+	local base=disc(5.1,.16,-.04,Theme.cream)
 	if item.category=="Painting effects" or item.category=="Victory effects" then
-		local tile=part(Vector3.new(2,.25,2),CFrame.new(0,.12,0),item.tint)
+		-- Sample the same tile pop and the exact cosmetic colors and shapes.
+		for x=-1,1 do
+			for z=-1,1 do
+				if x~=0 or z~=0 then
+					part(Vector3.new(.96,.12,.96),CFrame.new(x,.13,z),if (x+z)%2==0 then Theme.lavender else Theme.mintLight)
+				end
+			end
+		end
+		local tile=part(Vector3.new(.96,.18,.96),CFrame.new(0,.17,0),item.tint)
+		local petal=item.id=="petal_effect"
+		local glass=item.id=="mint_effect"
 		local sparks={}
-		for i=1,9 do
-			local angle=i*math.pi*2/9
-			local start=CFrame.new(math.cos(angle)*.3,.5,math.sin(angle)*.3)
-			local finish=CFrame.new(math.cos(angle)*2,.7+i*.14,math.sin(angle)*2)
-			local sparkle=part(Vector3.new(.19,.19,.19),if reduced then finish else start,if i%3==0 then Theme.gold else item.tint,Enum.PartType.Ball)
+		for i=1,10 do
+			local angle=i*math.pi*2/10
+			local start=CFrame.new(math.cos(angle)*.12,.35,math.sin(angle)*.12)
+			local radius=if glass then .95 else 1.5
+			local finish=CFrame.new(math.cos(angle)*radius,.65+i*.12,math.sin(angle)*radius)*CFrame.Angles(angle*.6,angle,.7)
+			local shape=if petal then Enum.PartType.Ball else Enum.PartType.Block
+			local size=if petal then Vector3.new(.35,.09,.46) elseif glass then Vector3.new(.15,.43,.15) else Vector3.new(.19,.19,.19)
+			local tint=if i%3==0 then Theme.gold else item.tint:Lerp(Theme.paper,(i%3)*.22)
+			local sparkle=part(size,if reduced then finish else start,tint,shape)
 			table.insert(sparks,{sparkle,start,finish})
 		end
 		if not reduced then
-			animate(tile,TweenInfo.new(.6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{CFrame=CFrame.new(0,.34,0)})
+			animate(tile,TweenInfo.new(.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{CFrame=CFrame.new(0,.34,0)})
 			for i,v in ipairs(sparks) do
-				animate(v[1],TweenInfo.new(.9,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,-1,true,i*.06),{CFrame=v[3]})
+				animate(v[1],TweenInfo.new(.85,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,-1,true,i*.045),{CFrame=v[3]})
 			end
 		end
 	elseif item.category=="Player trails" or item.category=="Brush skins" or item.category=="Companions" then
-		-- Neutral sample avatar, no character assets/network requests.
-		part(Vector3.new(1.2,1.2,.65),CFrame.new(0,1.55,0),Theme.lavender)
-		part(Vector3.new(.85,.85,.85),CFrame.new(0,2.55,0),Theme.cream,Enum.PartType.Ball)
+		-- A neutral sample artist with a readable silhouette and real cosmetic
+		-- proportions. Keep the neutral model distinct from the featured item.
+		local shirt=Color3.fromRGB(99,89,150)
+		local skin=Color3.fromRGB(246,210,175)
+		part(Vector3.new(1.08,1.12,.63),CFrame.new(0,1.55,0),shirt)
+		part(Vector3.new(.79,.83,.79),CFrame.new(0,2.5,0),skin,Enum.PartType.Ball)
+		part(Vector3.new(.85,.35,.81),CFrame.new(0,2.79,.04),Theme.ink,Enum.PartType.Ball)
 		for _,side in ipairs({-1,1}) do
-			part(Vector3.new(.43,1.1,.48),CFrame.new(side*.32,.55,0),Theme.ink)
-			part(Vector3.new(.35,1,.4),CFrame.new(side*.8,1.62,0),Theme.lavender)
+			part(Vector3.new(.42,1.05,.47),CFrame.new(side*.31,.55,0),Theme.ink)
+			part(Vector3.new(.43,.23,.68),CFrame.new(side*.31,.17,-.08),Theme.cream)
+			part(Vector3.new(.35,.88,.38),CFrame.new(side*.77,1.58,0)*CFrame.Angles(0,0,-side*.15),shirt)
+			part(Vector3.new(.28,.29,.3),CFrame.new(side*.84,1.07,0),skin,Enum.PartType.Ball)
+			part(Vector3.new(.075,.115,.045),CFrame.new(side*.16,2.5,-.37),Theme.ink,Enum.PartType.Ball)
 		end
 		if item.category=="Player trails" then
-			for i=1,12 do
-				local angle=i*.37
-				local ribbon=part(Vector3.new(.4,.10,.25),CFrame.new(math.cos(angle)*1.7,.35+i*.13,math.sin(angle)*1.7)*CFrame.Angles(0,-angle,0),item.tint)
-				ribbon.Transparency=i*.035
+			-- A single continuous curved ribbon, matching the equipped trail
+			-- rather than isolated blocks. Taper and fade along its length.
+			local function point(t)
+				return Vector3.new(math.sin(t*math.pi*1.45)*1.8,.55+t*.65,-1.65+2.5*t)
 			end
+			for i=0,15 do
+				local a,b=point(i/16),point((i+1)/16)
+				local ribbon=part(Vector3.new(.10,.57-i*.018,(b-a).Magnitude+.06),CFrame.lookAt((a+b)/2,b),item.tint)
+				ribbon.Transparency=.12+i*.035
+			end
+			local light=part(Vector3.new(.12,.12,.12),CFrame.new(point(.35)),Theme.goldLight,Enum.PartType.Ball)
+			if not reduced then animate(light,TweenInfo.new(.85,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{CFrame=CFrame.new(point(.80)),Transparency=.55}) end
 		elseif item.category=="Brush skins" then
-			local brush=CFrame.new(1.15,1.4,.35)*CFrame.Angles(0,0,-.35)
-			part(Vector3.new(.18,1.4,.18),brush,item.tint)
-			part(Vector3.new(.48,.48,.3),brush*CFrame.new(0,.88,0),Theme.gold)
-			part(Vector3.new(.46,.43,.3),brush*CFrame.new(0,1.19,0),item.tint,Enum.PartType.Ball)
+			local brush=CFrame.new(1.14,1.45,-.05)*CFrame.Angles(0,0,-.42)
+			part(Vector3.new(.18,1.15,.18),brush,item.tint)
+			part(Vector3.new(.43,.42,.25),brush*CFrame.new(0,.73,0),Theme.gold)
+			part(Vector3.new(.39,.35,.24),brush*CFrame.new(0,.97,0),item.tint,Enum.PartType.Ball)
 		else
-			part(Vector3.new(.9,.95,.75),CFrame.new(1.5,1.4,.25),item.tint,Enum.PartType.Ball)
-			part(Vector3.new(.4,.35,.3),CFrame.new(1.5,1.98,.25),Theme.gold,Enum.PartType.Ball)
-			for _,side in ipairs({-1,1}) do part(Vector3.new(.1,.14,.08),CFrame.new(1.5+side*.15,1.45,.59),Theme.ink,Enum.PartType.Ball) end
+			local companion=part(Vector3.new(.8,.85,.66),CFrame.new(1.42,1.38,-.35),item.tint,Enum.PartType.Ball)
+			part(Vector3.new(.4,.35,.3),companion.CFrame*CFrame.new(0,.5,0),Theme.gold,Enum.PartType.Ball)
+			for _,side in ipairs({-1,1}) do
+				part(Vector3.new(.10,.14,.08),companion.CFrame*CFrame.new(side*.15,.05,-.31),Theme.ink,Enum.PartType.Ball)
+			end
 		end
 	elseif item.category=="Environments" then
-		base.Color=item.tint
-		part(Vector3.new(2,.24,2),CFrame.new(0,.13,0),Theme.cream)
-		for _,x in ipairs({-1.6,1.6}) do
-			part(Vector3.new(.3,1.1,.3),CFrame.new(x,.6,-.8),Theme.ink)
-			part(Vector3.new(1.25,1.25,1.25),CFrame.new(x,1.65,-.8),item.tint,Enum.PartType.Ball)
+		local _,theme=Environments.resolve(item.id,false)
+		base.Color=theme.ground
+		part(Vector3.new(2.8,.18,2.55),CFrame.new(0,.16,0),theme.frame)
+		for x=-1,1 do
+			for z=-1,1 do
+				part(Vector3.new(.75,.10,.75),CFrame.new(x*.8,.30,z*.8),if (x+z)%2==0 then theme.stone else theme.accent)
+			end
+		end
+		for _,x in ipairs({-1.9,1.9}) do
+			part(Vector3.new(.85,.2,.85),CFrame.new(x,.12,-1.25),theme.stone)
+			part(Vector3.new(.25,1.15,.25),CFrame.new(x,.7,-1.25),Color3.fromRGB(168,123,104))
+			part(Vector3.new(1.05,.9,1),CFrame.new(x,1.52,-1.25),theme.foliage,Enum.PartType.Ball)
+			part(Vector3.new(.68,.65,.68),CFrame.new(x-.25,1.8,-1.3),theme.bloom,Enum.PartType.Ball)
+			part(Vector3.new(.7,.16,.4),CFrame.new(x,.32,.85),theme.accent)
 		end
 	end
 	if not reduced then
-		animate(camera,TweenInfo.new(2.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{CFrame=CFrame.lookAt(Vector3.new(-5,4.8,10),Vector3.new(0,1,0))})
+		animate(camera,TweenInfo.new(3.2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{CFrame=CFrame.lookAt(Vector3.new(-4,4.3,side*9.5),Vector3.new(0,1.05,0))})
 	end
+	for _,tween in ipairs(tweens) do tween:Play() end
 	return function() for _,tween in ipairs(tweens) do tween:Cancel() end end
 end
 return Preview

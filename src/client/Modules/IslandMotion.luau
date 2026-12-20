@@ -23,10 +23,12 @@ function Motion.new()
 	RunService.Heartbeat:Connect(function(dt)
 		if not enabled then return end
 		elapsed += dt
-		if elapsed < 1 / 20 then return end
+		if elapsed < 1 / 15 then return end
 		elapsed = 0
 		local t = os.clock()
+		local camera=workspace.CurrentCamera
 		for object, entry in pairs(objects) do
+			if entry.style~="cloud" and camera and (entry.base.Position-camera.CFrame.Position).Magnitude>80 then continue end
 			local phase = t + entry.base.Position.X * 0.13
 			if entry.style == "cloud" then
 				object:PivotTo(entry.base + Vector3.new(math.sin(phase * 0.045) * 10, 0, 0))

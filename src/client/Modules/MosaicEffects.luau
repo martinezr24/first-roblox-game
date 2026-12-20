@@ -59,8 +59,9 @@ function Effects.new(soundGroup)
 	function self:personalBest()
 		melody({1.1,1.4,1.8},.14)
 	end
-	function self:milestone(halfway, battle)
-		melody(if halfway then {1, 1.25, 1.5} else {1.12, 1.5}, if battle then 0.085 else 0.14)
+	function self:milestone(major, battle, colorFinished)
+		local notes=if colorFinished then {1.12,1.5,1.88} elseif major then {1,1.25,1.5} else {1.12,1.5}
+		melody(notes, if battle then 0.085 else 0.14)
 	end
 	local random = Random.new()
 	local visuals = Instance.new("Folder")
@@ -101,9 +102,17 @@ function Effects.new(soundGroup)
 			sheen.Size=Vector3.new(boardWidth,.035,math.min(2,boardDepth/6))
 			sheen.Position=center+Vector3.new(0,0,-boardDepth/2+boardDepth*(band-.5)/6)
 			sheen.Parent=visuals
+			local sparkles=Instance.new("ParticleEmitter")
+			sparkles.Texture,sparkles.Rate="rbxasset://textures/particles/sparkles_main.dds",0
+			sparkles.Color=ColorSequence.new(sheen.Color,Color3.fromRGB(255,232,170))
+			sparkles.Lifetime,sparkles.Speed=NumberRange.new(.24,.42),NumberRange.new(.7,1.5)
+			sparkles.Size=NumberSequence.new(.24,0)
+			sparkles.Transparency=NumberSequence.new(.1,1)
+			sparkles.LightEmission,sparkles.Parent=.5,sheen
 			task.delay(band*.12,function()
 				if sheen.Parent and not self.reduced then
 					sheen.Transparency=.65
+					sparkles:Emit(if battle then 2 else 3)
 					TweenService:Create(sheen,TweenInfo.new(.58,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{
 						Transparency=1,Size=Vector3.new(boardWidth,.035,boardDepth/6),
 					}):Play()
@@ -204,7 +213,7 @@ function Effects.new(soundGroup)
 		local overlay = Instance.new("Part")
 		overlay.Name, overlay.Anchored = "LocalPaintBloom", true
 		overlay.CanCollide, overlay.CanTouch, overlay.CanQuery, overlay.CastShadow = false, false, false, false
-		overlay.Material, overlay.Color, overlay.Transparency = Enum.Material.SmoothPlastic, ink:Lerp(Color3.new(1, 1, 1), 0.24), 0.18
+		overlay.Material, overlay.Color, overlay.Transparency = Enum.Material.SmoothPlastic, ink:Lerp(Color3.new(1, 1, 1), 0.20), 0.14
 		overlay.Size = Vector3.new(tile.Size.X * 0.65, 0.03, tile.Size.Z * 0.65)
 		overlay.CFrame = tile.CFrame * CFrame.new(0, tile.Size.Y / 2 + 0.02, 0)
 		overlay.Parent = visuals
@@ -222,6 +231,7 @@ function Effects.new(soundGroup)
 		local particles = Instance.new("ParticleEmitter")
 		particles.Texture, particles.Rate = "rbxasset://textures/particles/sparkles_main.dds", 0
 		particles.Lifetime, particles.Speed, particles.SpreadAngle = NumberRange.new(0.25, 0.45), NumberRange.new(1, 2.5), Vector2.new(35, 35)
+		particles.Drag,particles.Rotation,particles.RotSpeed=1.5,NumberRange.new(0,360),NumberRange.new(-85,85)
 		particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
 		particles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 		particles.LightEmission, particles.Parent = 0.4, attachment
@@ -238,7 +248,7 @@ function Effects.new(soundGroup)
 			particles.SpreadAngle,particles.LightEmission=Vector2.new(18,18),.75
 		end
 		particles.Color = ColorSequence.new(ink, if item and item.category == "Painting effects" then item.tint else ink:Lerp(Color3.new(1, 1, 1), 0.4))
-		particles:Emit(if battle then 3 else if petal then 6 elseif glass then 5 else 4)
+		particles:Emit(if battle then 3 elseif petal then 6 else 5)
 		if (petal or glass) and not battle then
 			for index=1,2 do
 				local side=if index==1 then -1 else 1

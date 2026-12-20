@@ -6,18 +6,29 @@ function Decor.tree(parent, p, color, scale)
 	local function piece(name, size, offset, tint, shape)
 		return G.part(parent, name, size * scale, p + offset * scale, tint, false, shape)
 	end
-	piece("Trunk", Vector3.new(1.5, 6, 1.5), Vector3.new(0, 3, 0), C.wood)
-	piece("Crown", Vector3.new(8, 7, 7), Vector3.new(0, 7, 0), color, Enum.PartType.Ball).CastShadow = true
-	piece("NewGrowth", Vector3.new(5, 5, 5), Vector3.new(2.4, 8, -1.3), color:Lerp(C.cream, 0.18), Enum.PartType.Ball):AddTag("MosaicBreeze")
+	piece("Trunk", Vector3.new(1.5,6.15,1.5), Vector3.new(0,3,0), C.wood)
+	local branch=piece("Branch",Vector3.new(.85,3.4,.85),Vector3.new(.9,5.3,-.2),C.wood)
+	branch.CFrame*=CFrame.Angles(0,0,-.46)
+	piece("Crown",Vector3.new(7.3,6.2,7.2),Vector3.new(0,7,0),color,Enum.PartType.Ball).CastShadow=true
+	piece("LowerCrown",Vector3.new(5.3,4.6,5.3),Vector3.new(-2.4,6.5,.5),color:Lerp(C.grass,.14),Enum.PartType.Ball)
+	piece("NewGrowth",Vector3.new(5.3,5.4,5.2),Vector3.new(2.15,8.4,-1.3),color:Lerp(C.cream,.20),Enum.PartType.Ball):AddTag("MosaicBreeze")
+	piece("CrownLight",Vector3.new(3.8,3.3,4),Vector3.new(-.8,9,-.1),color:Lerp(C.cream,.32),Enum.PartType.Ball)
 end
 
 function Decor.plant(parent, p, color)
-	G.part(parent, "LeafMound", Vector3.new(4, 1.4, 3), p + Vector3.new(0, 0.46, 0), C.grass:Lerp(C.mint, 0.55), false, Enum.PartType.Ball)
+	G.part(parent,"LeafMound",Vector3.new(4,1.25,3),p+Vector3.new(0,.38,0),C.grass:Lerp(C.mint,.45),false,Enum.PartType.Ball)
 	for i = -1, 1 do
-		local flower = p + Vector3.new(i * 1.15, 1.25 + (1 - math.abs(i)) * 0.25, i * 0.4)
+		local flower = p + Vector3.new(i*1.18,1.08+(1-math.abs(i))*.25,i*.40)
 		local bloom = G.group(parent, "GardenBloom")
-		G.part(bloom, "Flower", Vector3.new(0.88, 0.55, 0.88), flower, color, false, Enum.PartType.Ball)
-		G.part(bloom, "FlowerCenter", Vector3.new(0.32, 0.16, 0.32), flower + Vector3.new(0, 0.27, 0), C.gold, false, Enum.PartType.Ball)
+		if i==0 then
+			for petal=0,3 do
+				local angle=petal*math.pi/2
+				G.part(bloom,"Petal",Vector3.new(.58,.23,.48),CFrame.new(flower+Vector3.new(math.cos(angle)*.27,0,math.sin(angle)*.27))*CFrame.Angles(0,-angle,0),color:Lerp(C.cream,petal%2*.2),false,Enum.PartType.Ball)
+			end
+		else
+			G.part(bloom,"FlowerBud",Vector3.new(.84,.48,.78),flower,color,false,Enum.PartType.Ball)
+		end
+		G.part(bloom,"FlowerCenter",Vector3.new(.35,.20,.35),flower+Vector3.new(0,.13,0),C.gold,false,Enum.PartType.Ball)
 		if i == 0 then bloom:AddTag("MosaicBreeze") end
 	end
 end
@@ -35,15 +46,22 @@ function Decor.bench(parent, frame, accent)
 		seat.Parent = parent
 	end
 	piece("BenchBack", Vector3.new(6.8, 1.5, 0.38), 0, 2.4, 1, accent)
+	piece("BenchBackTrim",Vector3.new(7.05,.22,.49),0,3.19,1,C.cream)
 	for _, side in ipairs({-2.4, 2.4}) do
 		piece("BenchLeg", Vector3.new(0.48, 1.4, 1.5), side, 0.7, 0, C.wood)
+		piece("BenchArm",Vector3.new(.4,.28,2.1),side*1.24,2.26,0,C.cream)
 	end
 end
 
 function Decor.lamp(parent, p)
+	G.disc(parent,"LampBase",p+Vector3.new(0,.18,0),1.3,1.3,.36,C.cream)
 	G.part(parent, "LampPost", Vector3.new(0.65, 6, 0.65), p + Vector3.new(0, 3, 0), C.ink)
-	G.part(parent, "LampGlass", Vector3.new(1.35, 1.35, 1.35), p + Vector3.new(0, 6, 0), C.cream)
-	G.part(parent, "LampCap", Vector3.new(1.7, 0.32, 1.7), p + Vector3.new(0, 6.8, 0), C.lilac)
+	G.part(parent,"LampFoot",Vector3.new(1.65,.22,1.65),p+Vector3.new(0,5.28,0),C.gold)
+	G.part(parent,"LampGlass",Vector3.new(1.33,1.35,1.33),p+Vector3.new(0,6,0),C.cream)
+	for _,side in ipairs({-1,1}) do
+		G.part(parent,"LanternMullion",Vector3.new(.12,1.45,.12),p+Vector3.new(side*.65,6,-.65),C.wood)
+	end
+	G.part(parent,"LampCap",Vector3.new(1.76,.35,1.76),p+Vector3.new(0,6.8,0),C.lilac)
 end
 
 function Decor.brush(parent, frame, scale, accent)
@@ -52,6 +70,8 @@ function Decor.brush(parent, frame, scale, accent)
 	end
 	piece("BrushHandle", Vector3.new(0.9, 6.8, 0.8), 3.4, accent)
 	piece("BrushFerrule", Vector3.new(2.1, 1.35, 0.9), 7.1, C.cream)
+	piece("FerruleBand",Vector3.new(2.17,.23,.97),7.65,C.gold)
+	piece("FerruleBand",Vector3.new(2.17,.20,.97),6.55,C.gold)
 	piece("BrushBristles", Vector3.new(2.25, 2.15, 0.8), 8.7, C.wood)
 	piece("PaintedTip", Vector3.new(2.25, 0.8, 0.82), 9.45, accent)
 end
@@ -66,21 +86,35 @@ local pitch = 0.39
 
 local function art(parent, frame, definition)
 	local width, height = #definition.rows[1], #definition.rows
-	G.part(parent, "ArtworkFrame", Vector3.new(width * pitch + 0.65, height * pitch + 0.65, 0.44), frame, C.wood)
+	G.part(parent, "ArtworkFrame", Vector3.new(width * pitch + 0.9, height * pitch + 0.9, 0.44), frame, C.wood)
+	G.part(parent,"ArtworkBevel",Vector3.new(width*pitch+.60,height*pitch+.60,.09),frame*CFrame.new(0,0,-.22),C.gold)
 	G.part(parent, "ArtworkMat", Vector3.new(width * pitch + 0.3, height * pitch + 0.3, 0.1), frame * CFrame.new(0, 0, -0.25), definition.background)
 	local palette = {}
 	for _, entry in ipairs(definition.colors) do palette[entry.key] = entry.color end
+	local active,rectangles={},{}
 	for y, row in ipairs(definition.rows) do
+		local current={}
 		local x = 1
 		while x <= width do
 			local key, first = row:sub(x, x), x
 			repeat x += 1 until x > width or row:sub(x, x) ~= key
 			if palette[key] then
-				local offsetX = ((first + x - 1) / 2 - (width + 1) / 2) * pitch
-				local offsetY = ((height + 1) / 2 - y) * pitch
-				G.part(parent, "ArtworkPixels", Vector3.new((x - first) * pitch, pitch, 0.05), frame * CFrame.new(offsetX, offsetY, -0.32), palette[key])
+				local id=key..":"..first..":"..(x-1)
+				local block=active[id]
+				if block then block.bottom=y else
+					block={color=palette[key],left=first,right=x-1,top=y,bottom=y}
+					table.insert(rectangles,block)
+				end
+				current[id]=block
 			end
 		end
+		active=current
+	end
+	for _,block in ipairs(rectangles) do
+		local offsetX=((block.left+block.right)/2-(width+1)/2)*pitch
+		local offsetY=((height+1)/2-(block.top+block.bottom)/2)*pitch
+		G.part(parent,"ArtworkPixels",Vector3.new((block.right-block.left+1)*pitch,(block.bottom-block.top+1)*pitch,.05),
+			frame*CFrame.new(offsetX,offsetY,-.32),block.color)
 	end
 end
 

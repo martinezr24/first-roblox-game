@@ -5,7 +5,7 @@ local Catalog = require(game:GetService("ReplicatedStorage").Shared.PuzzleCatalo
 local Ranks = {}
 function Ranks.open(parent, close, request)
 	local make = Art.make
-	local gui = make("ScreenGui",{Name="MosaicRanks",ResetOnSpawn=false,DisplayOrder=9},parent)
+	local gui = make("ScreenGui",{Name="MosaicRanks",ResetOnSpawn=false,DisplayOrder=9,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ClipToDeviceSafeArea=true},parent)
 	local panel = make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.92,.92),BackgroundColor3=Theme.cream},gui)
 	Art.corner(panel,14)
 	make("UISizeConstraint",{MaxSize=Vector2.new(500,510)},panel)
@@ -70,6 +70,7 @@ function Ranks.open(parent, close, request)
 	end
 	function api:close()gui:Destroy()end
 	choose("Total")
+	Theme.enter(panel)
 	return api
 end
 return Ranks

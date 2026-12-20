@@ -207,10 +207,17 @@ task.spawn(function()
 		task.wait(60)
 	end
 end)
-Island.rankPrompt.Triggered:Connect(function(player)
-	if canUsePrompt(player, Island.rankPrompt) and not launcher:get(player) and not localHost:get(player) and not soloMenus[player] then
+local function canReadRanks(player)
+	return not returnKeyByPlayer[player] and not launcher:get(player) and not localHost:get(player)
+		and not soloMenus[player]
+end
+local function openRanks(player)
+	if canReadRanks(player) then
 		event:FireClient(player, "ranks")
 	end
+end
+Island.rankPrompt.Triggered:Connect(function(player)
+	if canUsePrompt(player, Island.rankPrompt) then openRanks(player) end
 end)
 local function openShop(player)
 	if returnKeyByPlayer[player] or launcher:get(player) or localHost:get(player) or soloMenus[player] or not matchmaking:canVisitMuseum(player) then return end
@@ -276,8 +283,9 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	local session = localHost:get(player)
 	if action == "openShop" then openShop(player) return end
 	if action == "openMuseum" then openMuseum(player) return end
+	if action == "openRanks" then openRanks(player) return end
 	if action == "rankRead" then
-		if session or launcher:get(player) or soloMenus[player] or not canUsePrompt(player, Island.rankPrompt) then return end
+		if not canReadRanks(player) then return end
 		if os.clock() - (rankRequests[player.UserId] or -math.huge) < 2 then return end
 		local mode, puzzle = value:match("^T_([%w]+)_([%w]+)$")
 		if value ~= "Total" and value ~= "Victories" and not (puzzle and Catalog.get(puzzle) and (mode == "Solo" or mode == "ClassicDuo" or mode == "Battle")) then return end

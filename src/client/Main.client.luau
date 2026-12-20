@@ -16,10 +16,13 @@ local MatchmakingMenu = require(script.Parent:WaitForChild("PlaceMenu"))
 local hud, pendingState, progress, mountingHud
 local museum, museumCatalog, shop, ranks
 local menuOpen = false
+local matchmaking
 local function syncOverlay()
-	if hud then hud:setOverlayOpen(menuOpen or museum ~= nil or shop ~= nil or ranks ~= nil) end
+	local external = museum ~= nil or shop ~= nil or ranks ~= nil
+	if matchmaking and matchmaking.setExternalOverlay then matchmaking:setExternalOverlay(external) end
+	if hud then hud:setOverlayOpen(menuOpen or external) end
 end
-local matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
+matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
 	event:FireServer(action, value)
 end, function(open)
 	menuOpen = open
@@ -269,7 +272,7 @@ local function applyState(data)
 					if (previous.remaining[entry.key] or 0)>0 and data.remaining[entry.key]==0 then table.insert(finishedColors,entry.key) end
 				end
 				if major or #finishedColors>0 then
-					effects:milestone(major, data.mode=="MosaicBattle")
+					effects:milestone(major, data.mode=="MosaicBattle", #finishedColors>0)
 					hud:milestone(major,finishedColors,data.team)
 				end
 			end

@@ -187,6 +187,10 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 	rewardStat.TextXAlignment=Enum.TextXAlignment.Right
 	rewardStat.TextSize=14
 	timeStat.Visible,rewardStat.Visible=false,false
+	local rewardGoal=label(results,UDim2.new(),UDim2.new(),"",Theme.bold,12)
+	rewardGoal.Name,rewardGoal.TextColor3,rewardGoal.TextScaled="RewardGoal",Theme.teal,true
+	rewardGoal.Visible=false
+	make("UITextSizeConstraint",{MaxTextSize=12},rewardGoal)
 	local artworkId
 	local portraits={}
 	for index=1,2 do
@@ -284,11 +288,18 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 	local api = {}
 	local wallet, walletAmount = Drop.balance(gui, UDim2.new(1,-150,0,5), UDim2.fromOffset(100,35),5)
 	wallet.Name, wallet.Visible = "PaintDropBalance", false
-	local settings = button(gui,"⚙",UDim2.new(1,-49,0,3),UDim2.fromOffset(44,40))
+	local walletGlow=make("UIStroke",{Color=Theme.gold,Transparency=1,Thickness=2},wallet)
+	local walletScale=make("UIScale",{Scale=1},wallet)
+	local settings = button(gui,"",UDim2.new(1,-49,0,3),UDim2.fromOffset(44,44))
+	settings.Name="Settings"
+	Theme.icon(settings,"Settings",UDim2.fromOffset(11,11),UDim2.fromOffset(22,22),Theme.purple)
 	settings.Visible = false
-	local shortcuts = make("Frame",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-67),Size=UDim2.fromOffset(246,42),BackgroundTransparency=1,Visible=false},gui)
-	for index, entry in ipairs({{"Shop","openShop"},{"Collection","openMuseum"},{"Friends","quickFriends"}}) do
-		local control=button(shortcuts,entry[1],UDim2.fromOffset((index-1)*83,0),UDim2.fromOffset(80,42))
+	local shortcuts = make("Frame",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-78),Size=UDim2.fromOffset(340,58),BackgroundTransparency=1,Visible=false},gui)
+	for index, entry in ipairs({{"Shop","openShop"},{"Collection","openMuseum"},{"Friends","quickFriends"},{"Records","openRanks"}}) do
+		local control=button(shortcuts,entry[1],UDim2.new((index-1)/4,3,0,0),UDim2.new(.25,-6,1,0))
+		control.BackgroundColor3,control.TextSize,control.TextYAlignment=Theme.cream,12,Enum.TextYAlignment.Bottom
+		make("UIPadding",{PaddingBottom=UDim.new(0,6)},control)
+		Theme.icon(control,entry[1],UDim2.new(.5,-12,0,6),UDim2.fromOffset(24,24),Theme.purple)
 		control.Activated:Connect(function() onAction(entry[2]) end)
 	end
 	local actualBalance, animating, pendingReward = nil, false, nil
@@ -333,7 +344,15 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 			end
 			for index=1,6 do
 				task.delay(.55+index*.08,function()
-					if rewardVersion==version then walletAmount.Text=tostring(if reduced then actualBalance or balance else math.floor(balance-amount+amount*index/6)) end
+					if rewardVersion==version then
+						walletAmount.Text=tostring(if reduced then actualBalance or balance else math.floor(balance-amount+amount*index/6))
+						if index==6 and not reduced and wallet.Visible then
+							walletGlow.Transparency=.15
+							walletScale.Scale=.96
+							TweenService:Create(walletGlow,TweenInfo.new(.45),{Transparency=1}):Play()
+							TweenService:Create(walletScale,TweenInfo.new(.26,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{Scale=1}):Play()
+						end
+					end
 				end)
 			end
 		else walletAmount.Text=tostring(balance) end
@@ -364,19 +383,26 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		tryReward()
 	end
 	-- Pulse only the existing control surface so layout and touch targets stay fixed.
-	local function glint(control)
+	local function glint(control,tint,duration)
 		if reduced or not control or control:FindFirstChild("InkGlint") then return end
 		local light = make("Frame", {
-			Name = "InkGlint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER,
+			Name = "InkGlint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = tint or PAPER,
 			BackgroundTransparency = 0.7, BorderSizePixel = 0, Active = false, ZIndex = control.ZIndex + 1,
 		}, control)
 		round(light, 7)
-		TweenService:Create(light, TweenInfo.new(0.28), { BackgroundTransparency = 1 }):Play()
-		Debris:AddItem(light, 0.31)
+		TweenService:Create(light, TweenInfo.new(duration or .28), { BackgroundTransparency = 1 }):Play()
+		Debris:AddItem(light, (duration or .28)+.05)
 	end
 	function api:milestone(major, keys, team)
 		if major then glint(if team and battleTracks[team] then battleTracks[team].bar else fill) end
-		for _, key in ipairs(keys) do if buttons[key] then glint(buttons[key].button) end end
+		for _, key in ipairs(keys) do
+			local swatch=buttons[key]
+			if swatch and not reduced then
+				glint(swatch.button,Theme.goldLight,.48)
+				swatch.scale.Scale=1.08
+				TweenService:Create(swatch.scale,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+			end
+		end
 	end
 	for _, control in ipairs({options, viewResults, replay, choose, leaveResults}) do
 		control.InputBegan:Connect(function(input)
@@ -415,7 +441,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		if not wallet.Visible then rewardToast.Visible=false end
 		tryReward()
 		settings.Visible, shortcuts.Visible = lobby and not overlayOpen, lobby and not overlayOpen
-		shortcuts.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -149 else -67)
+		shortcuts.Size=UDim2.fromOffset(math.min(340,math.max(228,gui.AbsoluteSize.X-24)),58)
+		shortcuts.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -155 else -78)
 		if lobby then
 			musicButton.Visible,soundButton.Visible,effectsButton.Visible=true,true,true
 			panel.Visible = false
@@ -555,6 +582,19 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		local confirmed=saved and saved.sessionId==current.sessionId and saved.roundId==current.roundId
 		local battle=current.mode=="MosaicBattle"
 		rewardStat.Text=if confirmed then "+"..tostring(saved.reward or 0).."\nEarned" elseif battle and not current.rewardEligible then "+0\nEarned" else "—\nSaving"
+		local economy=savedProgress and savedProgress.loaded and savedProgress.economy
+		local goal
+		if confirmed and economy and (saved.reward or 0)>0 then
+			for _,item in ipairs(Shop.list) do
+				if item.currency=="PaintDrops" and not item.collectionId and not (economy.owned and economy.owned[item.id])
+					and (not goal or item.cost<goal.cost) then goal=item end
+			end
+		end
+		rewardGoal.Visible=goal~=nil
+		if goal then
+			local missing=math.max(0,goal.cost-economy.balance)
+			rewardGoal.Text=if missing==0 then goal.name.." is ready to unlock!" else tostring(missing).." more Drops for "..goal.name
+		end
 		local key=tostring(current.sessionId)..":"..tostring(current.roundId)
 		if confirmed and not reveal and resultsOpen and celebratedReward~=key then
 			celebratedReward=key
@@ -630,7 +670,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 	local function layoutCozyResults(data,puzzle)
 		local duo=data.mode=="ClassicDuo"
 		local landscape=gui.AbsoluteSize.X>=gui.AbsoluteSize.Y
-		local width,height=if landscape then 520 else 340,if landscape then 281 else 442
+		local width,height=if landscape then 520 else 340,if landscape then 303 else 464
 		if not duo then height-=44 end
 		resultDesignWidth,resultDesignHeight=width,height
 		resultsConstraint.MaxSize=Vector2.new(width,height)
@@ -660,6 +700,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		timeStat.Text=formatTime(data.completionTime).."\nTime"
 		duoTiles.Text=if duo then string.format("%d\nTogether",data.completed) else string.format("%d\nTiles",data.completed)
 		local offset=80
+		place(rewardGoal,offset,20)
+		offset+=22
 		contributions.Visible,nextStatus.Visible=duo,duo
 		if duo then
 			place(contributions,offset,22)
@@ -684,7 +726,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 	end
 	local function layoutBattleResults(data,puzzle)
 		local landscape=gui.AbsoluteSize.X>=gui.AbsoluteSize.Y
-		local width,height=if landscape then 550 else 340,if landscape then 272 else 356
+		local width,height=if landscape then 550 else 340,if landscape then 296 else 380
 		resultDesignWidth,resultDesignHeight=width,height
 		resultsConstraint.MaxSize=Vector2.new(width,height)
 		results.AnchorPoint,results.Position=Vector2.new(.5,.5),UDim2.new(.5,0,.5,18)
@@ -721,6 +763,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		end
 		rewardStat.Position,rewardStat.Size=UDim2.fromOffset(x,y+136),UDim2.fromOffset(columnWidth,36)
 		rewardStat.TextXAlignment=Enum.TextXAlignment.Center
+		rewardGoal.Position,rewardGoal.Size=UDim2.fromOffset(x,y+174),UDim2.fromOffset(columnWidth,20)
 		replay.Position,replay.Size=UDim2.fromOffset(x,height-45),UDim2.fromOffset(half,40)
 		leaveResults.Position,leaveResults.Size=UDim2.fromOffset(x+half+8,height-45),UDim2.fromOffset(half,40)
 		leaveResults.Text="Return to lobby"
@@ -810,7 +853,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 			count.Name="Remaining_"..entry.key
 			count.TextScaled=true
 			make("UITextSizeConstraint",{MaxTextSize=12},count)
-			buttons[entry.key]={cell=cell,button=colorButton,stroke=stroke,count=count}
+			local finishScale=make("UIScale",{Scale=1},colorButton)
+			buttons[entry.key]={cell=cell,button=colorButton,stroke=stroke,count=count,scale=finishScale}
 			colorButton.Activated:Connect(function()
 				if current and (current.phase=="playing" or current.phase=="countdown" or current.phase=="preparing") and table.find(current.allowedColors,entry.key) and (current.remaining[entry.key] or 0)>0 then
 					if skip.Visible then paintedAtPick=current.individual or 0 end
@@ -933,12 +977,12 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 			local allowed=table.find(data.allowedColors,key)~=nil
 			local remaining=data.remaining[key] or 0
 			local selected=key==data.selected and allowed and remaining>0
-			item.cell.BackgroundColor3=if selected then Theme.lavender else PAPER
-			item.button.BackgroundTransparency=if not allowed then .65 elseif remaining==0 then .25 else 0
+			item.cell.BackgroundColor3=if selected then Theme.lavender elseif remaining==0 then Theme.mintLight else PAPER
+			item.button.BackgroundTransparency=if remaining==0 then .13 elseif not allowed then .65 else 0
 			item.button.TextTransparency=if not allowed then .5 else 0
 			item.button.AutoButtonColor=allowed and remaining>0
-			item.stroke.Color=if selected then Theme.purple else PAPER
-			item.stroke.Thickness=if selected then 3 else 1
+			item.stroke.Color=if selected then Theme.purple elseif remaining==0 then Theme.teal else PAPER
+			item.stroke.Thickness=if selected then 3 elseif remaining==0 then 2 else 1
 			item.count.Text=if remaining==0 then "✓ Done" elseif not allowed then tostring(remaining).." · partner" else tostring(remaining).." left"
 			item.count.TextColor3=if remaining==0 or selected then Theme.teal else Theme.muted
 		end

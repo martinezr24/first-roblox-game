@@ -51,7 +51,8 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 	local groups = Catalog.collections(entries)
 	local progress = initial or { loaded = false, completed = {}, status = "loading" }
 	local page, selection, scroll = 1, nil, Vector2.zero
-	local gui = make("ScreenGui", { Name = "MosaicMuseum", DisplayOrder = 8, ResetOnSpawn = false }, playerGui)
+	local gui = make("ScreenGui", { Name = "MosaicMuseum", DisplayOrder = 8, ResetOnSpawn = false,
+		ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ClipToDeviceSafeArea=true }, playerGui)
 	local panel = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.95, 0.96), BackgroundColor3 = PAPER, BorderSizePixel = 0, Active = true,
@@ -136,8 +137,8 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 			label(tile, value, 6, 6, half - 12, 40, 31, true, Enum.TextXAlignment.Center)
 			label(tile, caption, 5, 45, half - 10, 28, 15, false, Enum.TextXAlignment.Center)
 		end
-		stat(10, Color3.fromRGB(231, 240, 228), unique .. "/" .. #entries, "Collected · " .. percent .. "%")
-		stat(22 + half, Color3.fromRGB(243, 231, 238), tostring(rounds), "Rounds completed")
+		stat(10, Theme.mintLight, unique .. "/" .. #entries, "Collected · " .. percent .. "%")
+		stat(22 + half, Theme.blush, tostring(rounds), "Rounds completed")
 		y += 94
 		local inset = if #groups > 1 then 50 else 0
 		if #groups > 1 then
@@ -159,7 +160,7 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 			44, 15, false, Enum.TextXAlignment.Right)
 		y += 50
 		local track = box(body, 10, y, width, 8, LINE, 4)
-		box(track, 0, 0, width * count / #group.puzzles, 8, Color3.fromRGB(126, 174, 148), 4)
+		box(track, 0, 0, width * count / #group.puzzles, 8, if count==#group.puzzles then Theme.gold else Theme.mint, 4)
 		y += 22
 		local columns = if width >= 480 then 3 else 2
 		local cardWidth = math.floor((width - (columns - 1) * 12) / columns)
@@ -168,7 +169,7 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 			local record = progress.completed[entry.id]
 			local card = Art.button(body, "")
 			card.Name = "Artwork_" .. entry.id
-			card.BackgroundColor3 = PAPER
+			card.BackgroundColor3 = if record then Theme.paper else Theme.cream
 			card.Position = UDim2.fromOffset(10 + (i - 1) % columns * (cardWidth + 12),
 				y + math.floor((i - 1) / columns) * (cardHeight + 12))
 			card.Size = UDim2.fromOffset(cardWidth, cardHeight)
@@ -207,6 +208,7 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 	body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() render(body.CanvasPosition) end)
 	close.Activated:Connect(onClose)
 	render(Vector2.zero)
+	Theme.enter(panel)
 	local api = {}
 	function api:close()
 		gui:Destroy()

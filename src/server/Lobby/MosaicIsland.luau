@@ -12,13 +12,13 @@ local DESTINATIONS = {
 }
 
 local function applyLighting()
-	Lighting.ClockTime = 15.35
+	Lighting.ClockTime = 15.8
 	Lighting.ColorShift_Top = Color3.fromRGB(18, 10, 3)
-	Lighting.Brightness = 2
+	Lighting.Brightness = 1.75
 	Lighting.Ambient = Color3.fromRGB(138, 131, 151)
 	Lighting.OutdoorAmbient = Color3.fromRGB(167, 181, 192)
 	Lighting.EnvironmentDiffuseScale = 0.35
-	Lighting.EnvironmentSpecularScale = 0.15
+	Lighting.EnvironmentSpecularScale = 0.08
 	if not Lighting:FindFirstChildOfClass("Atmosphere") then
 		local air = Instance.new("Atmosphere")
 		air.Name = "IslandSeaAir"
@@ -95,6 +95,14 @@ end
 
 local function plaza(parent)
 	G.disc(parent, "PlazaPaving", Vector3.new(0, 5.09, 1), 49, 46, 0.28, C.cream, true)
+	G.disc(parent,"PlazaMedallion",Vector3.new(0,5.29,0),15.2,15.2,.075,C.lilac:Lerp(C.cream,.46))
+	G.disc(parent,"CeramicPalette",Vector3.new(0,5.34,0),12.5,11.5,.05,C.cream)
+	for i=0,5 do
+		local angle=i*math.pi/3
+		local tint=({C.rose,C.gold,C.mint,C.blue,C.lilac,C.rose})[i+1]
+		G.disc(parent,"PaletteInlay",Vector3.new(math.cos(angle)*4.1,5.39,math.sin(angle)*3.8),2.25,2.25,.04,tint)
+	end
+	G.disc(parent,"PaletteCenter",Vector3.new(0,5.39,0),2.1,2.1,.045,C.gold)
 	for i=0,11 do
 		local angle=i*math.pi/6
 		G.part(parent,"SunburstPaver",Vector3.new(2.2,.06,4),CFrame.new(math.cos(angle)*17,5.29,math.sin(angle)*17)*CFrame.Angles(0,-angle,0),if i%2==0 then C.gold else C.rose:Lerp(C.cream,.55))
@@ -222,6 +230,28 @@ local function decorate(parent, artwork)
 			Decor.bench(parent, CFrame.lookAt(p, Vector3.new(0, p.Y, 0)), if z < 0 then C.lilac else C.rose)
 		end
 	end
+	-- Layer wide, low plantings off the paths. The shaded perimeter gives
+	-- each destination a deliberate garden edge without changing traversal.
+	for index,p in ipairs({Vector3.new(-34,5,-18),Vector3.new(-32,5,15),Vector3.new(34,5,-17),Vector3.new(30,5,18),Vector3.new(-11,5,32),Vector3.new(12,5,32)}) do
+		G.disc(parent,"FlowerBedCurb",p+Vector3.new(0,.16,0),9,5,.32,C.cream)
+		G.disc(parent,"FlowerBedSoil",p+Vector3.new(0,.36,0),8.4,4.5,.12,C.grass:Lerp(C.wood,.15))
+		for i=-1,1 do
+			G.part(parent,"Hedge",Vector3.new(2.8,1.7,2.2),p+Vector3.new(i*2.4,.95,.6),C.grass:Lerp(C.mint,.28),false,Enum.PartType.Ball)
+		end
+		Decor.plant(parent,p+Vector3.new(0,.16,-.9),flowers[index%#flowers+1])
+	end
+	-- Small place to sit with a friend beside the existing fountain court.
+	local cafe=Vector3.new(-39,5.25,41)
+	G.disc(parent,"StudioCafeTerrace",cafe,13,12,.24,C.sand:Lerp(C.cream,.48),true)
+	G.disc(parent,"CafeTableFoot",cafe+Vector3.new(0,.4,0),2,2,.35,C.wood)
+	G.disc(parent,"CafeTableStem",cafe+Vector3.new(0,1.1,0),.7,.7,1.5,C.wood)
+	G.disc(parent,"CafeTable",cafe+Vector3.new(0,2,0),4.5,4.5,.28,C.cream)
+	for _,side in ipairs({-1,1}) do
+		local pos=cafe+Vector3.new(side*4.2,.16,0)
+		Decor.bench(parent,CFrame.lookAt(pos,cafe),if side==1 then C.rose else C.mint)
+	end
+	Decor.bucket(parent,cafe+Vector3.new(-.7,2.14,.15),.30,C.rose)
+	Decor.brush(parent,CFrame.new(cafe+Vector3.new(.45,2.1,.4))*CFrame.Angles(0,0,-.45),.25,C.lilac)
 	local art = G.group(parent, "PlazaArt")
 	for index, x in ipairs({-24, 24}) do
 		local p = Vector3.new(x, 5, 24)
@@ -241,6 +271,17 @@ local function gardenWalk(parent, artwork)
 	for index, x in ipairs({-43, -34, -25}) do
 		local pos = Vector3.new(x, 5.34, -49)
 		Decor.easel(parent, CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1)), artwork[index], 1.5)
+	end
+	for _,x in ipairs({-47,-21}) do
+		G.part(parent,"GalleryPergolaColumn",Vector3.new(.8,7,.8),Vector3.new(x,8.65,-53),C.wood)
+		G.part(parent,"GalleryPergolaCap",Vector3.new(1.5,.4,1.5),Vector3.new(x,12.3,-53),C.gold)
+	end
+	G.part(parent,"GalleryPergolaBeam",Vector3.new(28,.72,1.25),Vector3.new(-34,12.6,-53),C.wood)
+	for i=0,8 do
+		local x=-46+i*3
+		G.part(parent,"PergolaRafter",Vector3.new(.55,.32,3.7),Vector3.new(x,13,-52.2),C.cream)
+		G.part(parent,"PergolaLeaf",Vector3.new(3,1.05,1.55),Vector3.new(x,12.85,-53.4),C.grass,false,Enum.PartType.Ball)
+		G.part(parent,"PergolaBlossom",Vector3.new(.95,.75,.95),Vector3.new(x,13.35,-52.8),if i%2==0 then C.rose else C.lilac,false,Enum.PartType.Ball)
 	end
 	Decor.bench(parent, CFrame.lookAt(center + Vector3.new(0, 0.15, 6), center), C.mint)
 	G.sign(parent, "GalleryGardenSign", center + Vector3.new(0, 8, -5), "Garden Gallery", "Art from Mosaic Island", C.cream, 30)
@@ -266,29 +307,59 @@ end
 local function supplyPavilion(parent)
 	local center = Vector3.new(34, 5.26, -38)
 	local frame = CFrame.lookAt(center, Vector3.new(20, center.Y, -15))
-	G.disc(parent, "PavilionTerrace", center, 22, 16, 0.23, C.cream, true)
+	G.disc(parent, "PavilionTerrace", center, 24, 18, 0.23, C.cream, true)
+	G.part(parent,"PavilionFoundation",Vector3.new(12.8,.38,6.4),frame*CFrame.new(0,.36,.3),C.wood,true)
 	for _, x in ipairs({-5.5, 5.5}) do
-		G.part(parent, "PavilionPost", Vector3.new(0.6, 6.8, 0.6), frame * CFrame.new(x, 3.4, -1.8), C.wood)
+		G.part(parent,"PavilionPost",Vector3.new(.68,6.8,.68),frame*CFrame.new(x,3.4,-1.8),C.wood)
+		G.part(parent,"PavilionPostBase",Vector3.new(1.05,.65,1.05),frame*CFrame.new(x,.55,-1.8),C.cream)
+		G.part(parent,"PavilionPostCap",Vector3.new(1.1,.55,1.1),frame*CFrame.new(x,6.6,-1.8),C.gold)
 	end
 	-- Blossom-roofed atelier with a tiled pitched roof and open display window.
 	for _, side in ipairs({-1,1}) do
 		G.part(parent,"PavilionSide",Vector3.new(.5,6,4.8),frame*CFrame.new(side*5.8,3,0.5),C.cream)
-		G.part(parent,"RoofPanel",Vector3.new(13,0.38,4.5),frame*CFrame.new(0,8.0,side*1.9)*CFrame.Angles(side*-.46,0,0),C.rose)
+		local roofFrame=frame*CFrame.new(0,8.0,side*1.9)*CFrame.Angles(side*.46,0,0)
+		G.part(parent,"RoofPanel",Vector3.new(13.6,.38,4.5),roofFrame,C.lilac)
 		for i=-4,4 do
-			G.part(parent,"RoofTile",Vector3.new(1.2,.15,4.3),frame*CFrame.new(i*1.37,8.22,side*1.9)*CFrame.Angles(side*-.46,0,0),C.rose:Lerp(C.gold,.22))
+			for row=0,1 do
+				local tile=G.part(parent,"RoofTile",Vector3.new(1.36,.18,2.14),roofFrame*CFrame.new(i*1.43,.25,(row-.5)*2.12),
+					C.lilac:Lerp(C.rose,if (i+row)%2==0 then .30 else .12))
+				tile.CastShadow=false
+			end
 		end
 		local lantern=G.part(parent,"PavilionLantern",Vector3.new(.9,1.35,.9),frame*CFrame.new(side*5.3,4.8,-3),C.gold)
-		lantern.Material=Enum.Material.Neon
+		G.part(parent,"PavilionLanternCap",Vector3.new(1.1,.24,1.1),lantern.CFrame*CFrame.new(0,.77,0),C.wood)
+		G.part(parent,"PavilionLanternBase",Vector3.new(1.1,.23,1.1),lantern.CFrame*CFrame.new(0,-.75,0),C.wood)
 		Decor.plant(parent,(frame*CFrame.new(side*7,0,-3)).Position, C.rose)
 	end
 	G.part(parent,"RoofRidge",Vector3.new(13.4,.48,.7),frame*CFrame.new(0,9.0,0),C.wood)
 	G.part(parent, "PavilionBack", Vector3.new(12, 6, 0.45), frame * CFrame.new(0, 3, 2.5), C.cream)
+	for _,x in ipairs({-3.5,3.5}) do
+		G.part(parent,"DisplayWindowFrame",Vector3.new(2.2,2.6,.2),frame*CFrame.new(x,3.7,2.23),C.wood)
+		G.part(parent,"DisplayWindow",Vector3.new(1.82,2.22,.12),frame*CFrame.new(x,3.7,2.08),C.blue:Lerp(C.cream,.5))
+		G.part(parent,"DisplayMullion",Vector3.new(.14,2.22,.14),frame*CFrame.new(x,3.7,1.99),C.cream)
+	end
 	for i = -3, 3 do
 		G.part(parent, "StripedAwning", Vector3.new(1.85, 0.28, 6.5), frame * CFrame.new(i * 1.85, 6.8, 0) * CFrame.Angles(-0.13, 0, 0), if i % 2 == 0 then C.rose else C.cream)
+		G.part(parent,"AwningValance",Vector3.new(1.84,.5,.23),frame*CFrame.new(i*1.85,6.15,-3.25),if i%2==0 then C.rose else C.cream)
 	end
 	local counter = G.part(parent, "DisplayCounter", Vector3.new(10, 2.2, 2.8), frame * CFrame.new(0, 1.18, -0.5), C.wood, true)
 	for i, tint in ipairs({C.rose, C.mint, C.lilac}) do
 		Decor.bucket(parent, (frame * CFrame.new((i - 2) * 3, 2.35, -0.5)).Position, 0.53, tint)
+	end
+	G.part(parent,"CounterLip",Vector3.new(10.35,.25,3.1),frame*CFrame.new(0,2.39,-.5),C.cream)
+	for i=-2,2 do
+		G.part(parent,"CounterTrim",Vector3.new(1.65,1.4,.12),frame*CFrame.new(i*1.86,1.16,-1.95),C.wood:Lerp(C.cream,.25))
+	end
+	for _,side in ipairs({-1,1}) do
+		local pot=(frame*CFrame.new(side*6.9,0,1.3)).Position
+		G.disc(parent,"FlowerPot",pot+Vector3.new(0,.48,0),2.15,2.15,.95,C.rose:Lerp(C.wood,.30))
+		Decor.plant(parent,pot+Vector3.new(0,.72,0),if side<0 then C.gold else C.lilac)
+	end
+	local crest=G.part(parent,"PavilionCrest",Vector3.new(3.1,2.42,.25),frame*CFrame.new(0,7.85,-3.42),C.gold,false)
+	G.part(parent,"PavilionCrestInset",Vector3.new(2.75,2.08,.12),crest.CFrame*CFrame.new(0,0,-.20),C.rose)
+	for i=0,4 do
+		local a=i*math.pi*2/5
+		G.part(parent,"CrestPaint",Vector3.new(.37,.37,.13),crest.CFrame*CFrame.new(math.cos(a)*.72,math.sin(a)*.65,-.30),({C.mint,C.lilac,C.blue,C.gold,C.cream})[i+1],false,Enum.PartType.Ball)
 	end
 	G.sign(parent, "SuppliesSign", center + Vector3.new(0, 8.2, 0), "Artist's Pavilion", "Paint & brushes", C.rose:Lerp(C.cream, 0.5), 30)
 	G.path(parent, Vector3.new(15, 5.22, -24), Vector3.new(29, 5.22, -33), 4.5, {C.cream, C.rose})
