@@ -122,6 +122,10 @@ function Profile.merge(value, batch, now)
 		record.count += 1
 		record.bestSeconds = table.clone(record.bestSeconds)
 		local best = record.bestSeconds[result.mode]
+		if best and result.seconds < best then
+			record.bestTokens = table.clone(record.bestTokens or {})
+			record.bestTokens[result.mode] = result.token
+		end
 		record.bestSeconds[result.mode] = math.min(best or math.huge, result.seconds)
 		profile.puzzles[result.puzzleId] = record
 		if not old and result.collection then

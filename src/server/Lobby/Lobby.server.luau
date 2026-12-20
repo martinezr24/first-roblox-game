@@ -212,13 +212,14 @@ Island.rankPrompt.Triggered:Connect(function(player)
 		event:FireClient(player, "ranks")
 	end
 end)
-Island.shopPrompt.Triggered:Connect(function(player)
-	if not canUsePrompt(player, Island.shopPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] or not matchmaking:canVisitMuseum(player) then return end
+local function openShop(player)
+	if returnKeyByPlayer[player] or launcher:get(player) or localHost:get(player) or soloMenus[player] or not matchmaking:canVisitMuseum(player) then return end
 	PlayerData.refresh(player)
 	event:FireClient(player, "shop")
-end)
-Island.museumPrompt.Triggered:Connect(function(player)
-	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] then return end
+end
+Island.shopPrompt.Triggered:Connect(function(player) if canUsePrompt(player,Island.shopPrompt) then openShop(player) end end)
+local function openMuseum(player)
+	if launcher:get(player) or localHost:get(player) or soloMenus[player] then return end
 	if showReturning(player) then return end
 	if not matchmaking:canVisitMuseum(player) then
 		event:FireClient(player, "queueOpen", matchmaking:snapshot(player, "Finish your invitation or queue before visiting the museum."))
@@ -228,7 +229,8 @@ Island.museumPrompt.Triggered:Connect(function(player)
 	Analytics.event(player, "MuseumOpened")
 	Analytics.step(player, 8)
 	event:FireClient(player, "museum")
-end)
+end
+Island.museumPrompt.Triggered:Connect(function(player) if canUsePrompt(player,Island.museumPrompt) then openMuseum(player) end end)
 local function openSolo(player)
 	if showReturning(player) then return end
 	if launcher:get(player) or localHost:get(player) then return end
@@ -272,6 +274,8 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		return
 	end
 	local session = localHost:get(player)
+	if action == "openShop" then openShop(player) return end
+	if action == "openMuseum" then openMuseum(player) return end
 	if action == "rankRead" then
 		if session or launcher:get(player) or soloMenus[player] or not canUsePrompt(player, Island.rankPrompt) then return end
 		if os.clock() - (rankRequests[player.UserId] or -math.huge) < 2 then return end
@@ -283,7 +287,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		return
 	end
 	if action == "shopBuy" or action == "shopEquip" or action == "shopUnequip" then
-		if not session and not launcher:get(player) and not soloMenus[player] and canUsePrompt(player, Island.shopPrompt) then
+		if not session and not launcher:get(player) and not soloMenus[player] and not returnKeyByPlayer[player] and matchmaking:canVisitMuseum(player) then
 			PlayerData.shop(player, value, action ~= "shopBuy", action == "shopUnequip")
 		end
 		return

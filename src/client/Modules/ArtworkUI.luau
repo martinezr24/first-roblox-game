@@ -1,4 +1,5 @@
-local INK = Color3.fromRGB(31, 34, 36)
+local Theme = require(game:GetService("ReplicatedStorage").Shared.DesignTokens)
+local INK = Theme.ink
 local function make(class, props, parent)
 	local item = Instance.new(class)
 	for key, value in pairs(props) do item[key] = value end
@@ -9,11 +10,13 @@ local function corner(parent, radius)
 	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
 end
 local function text(parent, textValue, size, font)
-	return make("TextLabel", { Text = textValue, Font = font or Enum.Font.Gotham, TextSize = size, TextColor3 = INK, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
+	return make("TextLabel", { Text = textValue, Font = font or Theme.body, TextSize = size, TextColor3 = INK, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
 end
-local function button(parent, textValue)
-	local result = make("TextButton", { Text = textValue, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = INK, BackgroundColor3 = Color3.fromRGB(235, 241, 231), BorderSizePixel = 0, AutoButtonColor = true }, parent)
-	corner(result, 9)
+local function button(parent, textValue, primary)
+	local result = make("TextButton", { Text = textValue, Font = Theme.bold, TextSize = 13, TextColor3 = INK, BackgroundColor3 = Theme.lavender, BorderSizePixel = 0, AutoButtonColor = true }, parent)
+	corner(result, Theme.radius.button)
+	if primary then result.BackgroundColor3, result.TextColor3 = Theme.purple, Theme.paper end
+	Theme.feedback(result)
 	return result
 end
 
@@ -80,6 +83,6 @@ local function totals(entries, completed)
 end
 
 return {
-	make = make, corner = corner, text = text, button = button,
+	make = make, corner = corner, text = text, button = button, theme = Theme,
 	thumbnail = thumbnail, totals = totals,
 }

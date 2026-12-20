@@ -156,6 +156,8 @@ local function run(state)
 				state.lastSave = {
 					sessionId = saved.sessionId, roundId = saved.roundId,
 					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
+					collectionComplete = result.puzzles[saved.puzzleId].collectionFinishToken == saved.token,
+					personalBest = result.puzzles[saved.puzzleId].bestTokens ~= nil and result.puzzles[saved.puzzleId].bestTokens[saved.mode] == saved.token,
 				}
 			end
 			local wasLoaded = state.profile ~= nil

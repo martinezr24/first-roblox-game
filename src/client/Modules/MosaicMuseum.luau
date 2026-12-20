@@ -1,10 +1,11 @@
+local Theme = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("DesignTokens"))
 local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
 local Art = require(script.Parent:WaitForChild("ArtworkUI"))
 local make, corner = Art.make, Art.corner
 local Museum = {}
-local PAPER = Color3.fromRGB(251, 249, 243)
+local PAPER = Theme.cream
 local SAGE = Color3.fromRGB(62, 125, 89)
-local MUTED = Color3.fromRGB(98, 103, 103)
+local MUTED = Theme.muted
 local LINE = Color3.fromRGB(224, 226, 218)
 local BOLD = Enum.Font.GothamBold
 
@@ -57,7 +58,7 @@ function Museum.open(playerGui, entries, initial, onClose, onAudio)
 	}, gui)
 	make("UISizeConstraint", { MaxSize = Vector2.new(760, 860) }, panel)
 	corner(panel, 18)
-	local title = Art.text(panel, "My Mosaic Museum", 32, BOLD)
+	local title = Art.text(panel, "My Mosaic Museum", 32, Theme.title)
 	title.Position, title.Size = UDim2.fromOffset(18, 8), UDim2.new(1, if onAudio then -144 else -84, 0, 44)
 	title.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 32 }, title)

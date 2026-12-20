@@ -116,6 +116,14 @@ function Decor.destination(parent, frame, style, accent, artwork)
 			piece("PortalCap", Vector3.new(2.5, 0.8, 2.6), side * 7, 8.3, 1, C.gold)
 		end
 		piece("PortalLintel", Vector3.new(16, 1.5, 2.1), 0, 9, 1, C.lilac)
+		for _,side in ipairs({-1,1}) do
+			local tint=if side<0 then C.rose else C.blue
+			piece("TowerCrown",Vector3.new(3,2,3),side*7,9.8,1,tint,Enum.PartType.Ball)
+			piece("FlagMast",Vector3.new(.18,3,.18),side*7,11.6,1,C.wood)
+			piece("TeamFlag",Vector3.new(2.1,1.15,.15),side*7+1,12.2,1,tint)
+		end
+		local crest=piece("BattleCrest",Vector3.new(2.3,2.3,.55),0,10.4,0,C.gold)
+		crest.CFrame *= CFrame.Angles(0,0,math.pi/4)
 		for i = -4, 4 do
 			piece("PortalMosaic", Vector3.new(1.05, 0.8, 0.2), i * 1.5, 9, -0.15, if i < 0 then C.rose elseif i > 0 then C.blue else C.gold)
 		end
@@ -133,6 +141,14 @@ function Decor.destination(parent, frame, style, accent, artwork)
 		piece("GalleryRunner", Vector3.new(5.6, 0.12, 5), 0, 0.08, -3.1, C.rose:Lerp(C.cream, 0.35))
 		piece("GalleryWall", Vector3.new(9, 6, 0.4), 0, 3, 0.8, C.cream)
 		piece("GalleryRoof", Vector3.new(17.6, 0.45, 3.4), 0, 6.8, 0, C.mint)
+		for _,side in ipairs({-1,1}) do
+			local roof=piece("GalleryGable",Vector3.new(7.6,.55,3.3),side*3.2,8.0,0,C.mint)
+			roof.CFrame *= CFrame.Angles(0,0,-side*.33)
+			piece("ColumnCapital",Vector3.new(2,0.5,2.2),side*4.3,6.25,0,C.gold)
+			piece("ColumnBase",Vector3.new(2,0.4,2.2),side*4.3,.2,0,C.gold)
+			Decor.plant(parent,(frame*CFrame.new(side*9,0,-2)).Position,C.rose)
+		end
+		piece("GalleryCrest",Vector3.new(1.65,1.65,.35),0,8.3,-1.6,C.gold,Enum.PartType.Ball)
 		piece("MuseumCornice", Vector3.new(17, 0.7, 2.5), 0, 6.2, 0, accent)
 		piece("MuseumSill", Vector3.new(9, 0.5, 1.5), 0, 0.25, 0, C.cream)
 		art(parent, frame * CFrame.new(0, 0.5 + (#artwork.rows * pitch + 0.65) / 2, 0), artwork)

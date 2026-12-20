@@ -1,3 +1,4 @@
+local Theme = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("DesignTokens"))
 local Players = game:GetService("Players")
 local Art = require(script.Parent.ArtworkUI)
 local Catalog = require(game:GetService("ReplicatedStorage").Shared.PuzzleCatalog)
@@ -5,10 +6,10 @@ local Ranks = {}
 function Ranks.open(parent, close, request)
 	local make = Art.make
 	local gui = make("ScreenGui",{Name="MosaicRanks",ResetOnSpawn=false,DisplayOrder=9},parent)
-	local panel = make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.92,.92),BackgroundColor3=Color3.fromRGB(255,250,241)},gui)
+	local panel = make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.92,.92),BackgroundColor3=Theme.cream},gui)
 	Art.corner(panel,14)
 	make("UISizeConstraint",{MaxSize=Vector2.new(500,510)},panel)
-	local title = Art.text(panel,"Mosaic Records",19,Enum.Font.GothamBold)
+	local title = Art.text(panel,"Mosaic Records",22,Theme.title)
 	title.Position,title.Size=UDim2.fromOffset(12,4),UDim2.new(1,-60,0,38)
 	local exit=Art.button(panel,"×")
 	exit.Position,exit.Size=UDim2.new(1,-47,0,4),UDim2.fromOffset(43,40)
@@ -51,12 +52,19 @@ function Ranks.open(parent, close, request)
 		end
 		for index,record in ipairs(rows) do
 			local value=if key:sub(1,2)=="T_" then string.format("%.2fs",record.value/1000) else tostring(record.value)
-			local label=Art.text(results,string.format("%d. Player %s · %s",index,record.key,value),12)
-			label.Size=UDim2.new(1,-4,0,40)
-			label.TextWrapped=true
+			local card=make("Frame",{Size=UDim2.new(1,-5,0,50),BackgroundColor3=if index==1 then Theme.gold else Theme.paper,BorderSizePixel=0,LayoutOrder=index},results)
+			Art.corner(card,Theme.radius.card)
+			local rank=Art.text(card,tostring(index),18,Theme.title)
+			rank.Position,rank.Size=UDim2.fromOffset(5,4),UDim2.fromOffset(25,42)
+			rank.TextXAlignment=Enum.TextXAlignment.Center
+			local label=Art.text(card,"Player "..record.key,12,Theme.bold)
+			label.Position,label.Size=UDim2.fromOffset(34,4),UDim2.new(1,-39,0,21)
+			local score=Art.text(card,value,15,Theme.title)
+			score.Position,score.Size=UDim2.fromOffset(34,25),UDim2.new(1,-39,0,20)
+			score.TextColor3=Theme.teal
 			task.spawn(function()
 				local ok,name=pcall(Players.GetNameFromUserIdAsync,Players,tonumber(record.key))
-				if ok and label.Parent then label.Text=string.format("%d. %s · %s",index,name,value) end
+				if ok and label.Parent then label.Text=name end
 			end)
 		end
 	end

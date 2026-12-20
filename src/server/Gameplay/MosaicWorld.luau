@@ -73,6 +73,16 @@ function MosaicWorld.create(origin, sessionId, battleTeam)
 		end
 	end
 	if battleTeam then
+		local tint = if battleTeam == 1 then Color3.fromRGB(224,153,159) else Color3.fromRGB(137,187,219)
+		for _, z in ipairs({-46,46}) do
+			local x=if battleTeam==1 then -35 else 35
+			local pillar=part("TeamBannerPillar",Vector3.new(.65,6,.65),Vector3.new(x,TOP+3,z),Color3.fromRGB(112,91,151),world)
+			pillar.CanCollide,pillar.CanQuery=false,false
+			local banner=part("TeamBanner",Vector3.new(3,2.5,.2),Vector3.new(x,TOP+4.6,z),tint,world)
+			banner.CanCollide,banner.CanQuery=false,false
+			local cap=part("BannerFinial",Vector3.new(.9,.9,.9),Vector3.new(x,TOP+6.3,z),Color3.fromRGB(255,217,120),world)
+			cap.Shape,cap.CanCollide,cap.CanQuery=Enum.PartType.Ball,false,false
+		end
 		-- Clear acrylic between teams, with invisible rails on the outside edges.
 		for _, x in ipairs({-40, 40}) do
 			local wall = part("SideBarrier", Vector3.new(0.6, 22, 106), Vector3.new(x, TOP + 11, 0), Color3.fromRGB(197, 231, 230), world)

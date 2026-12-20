@@ -236,7 +236,13 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 		local reward = data.economy and data.economy.reward
 		if progress and progress.loaded and old and reward and reward.amount > 0 and (not old.reward or old.reward.token ~= reward.token)
 			and data.economy.balance > old.balance and hud then
-			hud:reward(reward.amount)
+			hud:reward(reward.amount, data.economy.balance)
+			effects:reward()
+		end
+		if progress and progress.loaded and old and data.economy and shop then
+			for id in pairs(data.economy.owned) do
+				if not old.owned[id] then effects:reward() break end
+			end
 		end
 		progress = data
 		applyAudioProgress(data)
@@ -254,7 +260,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 		closeShop()
 		shop = require(script.Parent.Modules.MosaicShop).open(player.PlayerGui, progress, closeShop, function(action, value)
 			event:FireServer(action, value)
-		end)
+		end, effects.reduced)
 		syncOverlay()
 	elseif kind == "museum" and hud and currentState and currentState.phase == "lobby" and not museum then
 		closeShop()
@@ -280,7 +286,9 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 			Catalog.refresh()
 			museumCatalog = data
 			hud = MosaicHUD.mount(player:WaitForChild("PlayerGui"), data, function(action, value)
-				event:FireServer(action, value, currentState and currentState.sessionId)
+				if action == "quickFriends" then
+					if matchmaking.openFriends then matchmaking:openFriends() end
+				else event:FireServer(action, value, currentState and currentState.sessionId) end
 			end, function(musicVolume, effectsVolume, reduced, channel)
 				if channel then
 					if channel == "music" then audioReady = true end

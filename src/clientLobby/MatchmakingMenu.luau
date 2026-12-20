@@ -1,12 +1,14 @@
+local Theme = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("DesignTokens"))
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local SocialService = game:GetService("SocialService")
 local player = game:GetService("Players").LocalPlayer
 local Menu = {}
 local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig"))
-local INK = Color3.fromRGB(62, 56, 77)
-local PAPER = Color3.fromRGB(255, 247, 230)
-local MINT = Color3.fromRGB(179, 221, 195)
-local LILAC = Color3.fromRGB(228, 213, 247)
+local INK = Theme.ink
+local PAPER = Theme.cream
+local MINT = Theme.mintLight
+local LILAC = Theme.lavender
 
 type QueueStatus = {
 	mode: string?,
@@ -47,7 +49,8 @@ local function button(parent, text, position, size, color)
 		BorderSizePixel = 0, BackgroundColor3 = color, TextColor3 = INK,
 		TextSize = 14, Font = Enum.Font.GothamBold,
 	}, parent)
-	round(result, 10)
+	round(result, Theme.radius.button)
+	Theme.feedback(result)
 	return result
 end
 
@@ -89,6 +92,7 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, roster)
 	local chip = button(gui, "Play", UDim2.new(0.5, 0, 1, -16), UDim2.fromOffset(186, 52), MINT)
 	chip.AnchorPoint = Vector2.new(0.5, 1)
+	chip.BackgroundColor3,chip.TextColor3,chip.Font=Theme.purple,Theme.paper,Theme.title
 	chip.Visible = false
 	local toast = label(gui, "", UDim2.new(0.5, 0, 0.88, 0), UDim2.new(0.82, 0, 0, 44), 14, true)
 	toast.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -217,7 +221,8 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		chip.Visible = inLobby and not opened
 		local busy = state.joinedAt or state.invite or state.partner or state.restoring
 		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
-		chip.Size = UDim2.fromOffset(if busy then 218 else 130, 42)
+		chip.Size = UDim2.fromOffset(246, 46)
+		chip.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -98 else -16)
 		chip.TextSize = if busy then 14 else 20
 		hide.Text = "Hide"
 		partyRows.Visible = state.partyMembers ~= nil
@@ -308,6 +313,11 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 			solo.Text = "Paint Solo"
 		end
 		layout()
+	end
+	function api:openFriends()
+		if not inLobby then return end
+		showSuggestion = true
+		send("quickPlay")
 	end
 	function api:setLobby(visible)
 		inLobby = visible

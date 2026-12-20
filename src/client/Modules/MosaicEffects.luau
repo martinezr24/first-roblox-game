@@ -37,6 +37,9 @@ function Effects.new(soundGroup)
 			end)
 		end
 	end
+	function self:reward()
+		melody({1.25,1.5,1.85},.12)
+	end
 	function self:milestone(halfway, battle)
 		melody(if halfway then {1, 1.25, 1.5} else {1.12, 1.5}, if battle then 0.085 else 0.14)
 	end

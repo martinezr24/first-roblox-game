@@ -1,11 +1,12 @@
+local Theme = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("DesignTokens"))
 -- A local, read-only view of server-validated catalog metadata and definitions.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PuzzleCatalog"))
 local Gallery = {}
 local MYSTERY = "__DUO_MYSTERY__"
-local INK = Color3.fromRGB(31, 34, 36)
-local MUTED = Color3.fromRGB(100, 102, 104)
-local PAPER = Color3.fromRGB(251, 249, 243)
+local INK = Theme.ink
+local MUTED = Theme.muted
+local PAPER = Theme.cream
 local SAGE = Color3.fromRGB(61, 122, 87)
 local MINT = Color3.fromRGB(199, 224, 205)
 local TAB_COLORS = { MINT, Color3.fromRGB(239, 228, 237), Color3.fromRGB(247, 232, 209) }
@@ -20,7 +21,7 @@ function Gallery.mount(parent, catalog, onAction)
 	local groups = Catalog.collections(catalog)
 	local mysteryPage = #groups + 1
 	local page = 0
-	local heading = text(root, "Puzzle Collections", 32, Enum.Font.GothamBold)
+	local heading = text(root, "Puzzle Collections", 32, Theme.title)
 	heading.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 32 }, heading)
 	local subtitle = text(root, "", 15)
@@ -378,7 +379,8 @@ function Gallery.mount(parent, catalog, onAction)
 		status.TextColor3 = if matched then SAGE else INK
 		ready.Text = if locked then "Unlock at Artist’s Pavilion" elseif solo then (if openingStudio then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
 		ready.TextTransparency = if data.seat == 0 or openingStudio or (solo and not selectedHere) then 0.5 else 0
-		ready.BackgroundColor3 = if matched or (solo and selectedHere) then MINT else Color3.fromRGB(227, 236, 226)
+		ready.BackgroundColor3 = if matched or (solo and selectedHere) then Theme.purple else Theme.lavender
+		ready.TextColor3 = if matched or (solo and selectedHere) then Theme.paper else Theme.ink
 		for id, card in pairs(cards) do
 			if id ~= MYSTERY then
 				local record = progress.completed[id]

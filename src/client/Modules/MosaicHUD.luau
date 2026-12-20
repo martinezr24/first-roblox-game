@@ -1,3 +1,4 @@
+local Theme = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("DesignTokens"))
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -8,9 +9,10 @@ local shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local AudioConfig = require(shared:WaitForChild("AudioConfig"))
 local HUD = {}
+local Drop = require(script.Parent.PaintDrop)
 local Shop = require(shared.ShopCatalog)
 local CORAL, SKY = Color3.fromRGB(199, 101, 123), Color3.fromRGB(74, 141, 184)
-local INK, PAPER = Color3.fromRGB(70, 68, 78), Color3.fromRGB(255, 252, 247)
+local INK, PAPER = Theme.ink, Theme.cream
 local function make(class, properties, parent)
 	local object = Instance.new(class)
 	for key, value in pairs(properties) do object[key] = value end
@@ -19,8 +21,9 @@ local function make(class, properties, parent)
 end
 local function round(parent, radius) make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent) end
 local function button(parent, text, pos, size)
-	local obj = make("TextButton", { Position = pos, Size = size, BackgroundColor3 = Color3.fromRGB(227, 236, 226), BorderSizePixel = 0, Text = text, TextColor3 = INK, Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = true }, parent)
-	round(obj, 8)
+	local obj = make("TextButton", { Position = pos, Size = size, BackgroundColor3 = Theme.lavender, BorderSizePixel = 0, Text = text, TextColor3 = INK, Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = true }, parent)
+	round(obj, Theme.radius.button)
+	Theme.feedback(obj)
 	return obj
 end
 local function label(parent, pos, size, text, font, textSize)
@@ -32,7 +35,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	make("UISizeConstraint", { MaxSize = Vector2.new(400, 144) }, panel) round(panel, 14)
 	panel.Name = "StatusPanel"
 	local function panelText(y, h, font, size) local v = label(panel, UDim2.fromOffset(14, y), UDim2.new(1, -28, 0, h), "", font, size) v.TextXAlignment = Enum.TextXAlignment.Left v.TextTruncate = Enum.TextTruncate.AtEnd v.TextWrapped = false return v end
-	local title = panelText(6, 20, Enum.Font.GothamBold, 15) title.Text = "DUO MOSAIC"
+	local title = panelText(6, 20, Enum.Font.GothamBold, 15) title.Text = "DUO MOSAIC" title.Font = Theme.title
 	local message, progress, individual = panelText(28, 18, Enum.Font.Gotham, 12), panelText(47, 18, Enum.Font.GothamBold, 12), panelText(66, 18, Enum.Font.Gotham, 12)
 	local track = make("Frame", { Position = UDim2.new(0, 14, 0, 92), Size = UDim2.new(1, -28, 0, 9), BackgroundColor3 = Color3.fromRGB(226, 233, 224), BorderSizePixel = 0 }, panel) round(track, 5)
 	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(126, 179, 149), BorderSizePixel = 0 }, track) round(fill, 5)
@@ -70,6 +73,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		musicButton.Text = string.format("Music: %d%%", math.floor(musicVolume * 100 + 0.5))
 		soundButton.Text = string.format("SFX: %d%%", math.floor(effectsVolume * 100 + 0.5))
 		effectsButton.Text = if reduced then "Effects: reduced" else "Effects: full"
+		Theme.setReduced(reduced)
 		if reduced then confetti:ClearAllChildren() end
 		onSettings(musicVolume, effectsVolume, reduced, channel)
 	end
@@ -124,7 +128,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitResults)
 	fitResults()
-	local resultTitle = label(results, UDim2.fromOffset(8, 8), UDim2.new(1, -56, 0, 24), "Mosaic complete!", Enum.Font.GothamBold, 16)
+	local resultTitle = label(results, UDim2.fromOffset(8, 8), UDim2.new(1, -56, 0, 24), "Mosaic complete!", Theme.title, 16)
 	round(resultTitle, 9)
 	local summary = label(results, UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 36), "", Enum.Font.Gotham, 13)
 	local battleResults = {}
@@ -139,7 +143,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	end
 	local replay = button(results, "Replay this puzzle", UDim2.new(0, 10, 1, -80), UDim2.new(1, -20, 0, 32))
 	local choose = button(results, "Choose another puzzle", UDim2.new(0, 10, 1, -122), UDim2.new(1, -20, 0, 38))
-	choose.BackgroundColor3 = Color3.fromRGB(179, 221, 195)
+	choose.BackgroundColor3, choose.TextColor3 = Theme.purple, Theme.paper
 	choose.TextSize = 15
 	local leaveResults = button(results, "Return to plaza", UDim2.new(0, 10, 1, -43), UDim2.new(1, -20, 0, 32))
 	local duoArtwork = make("Frame", { Name = "CompletedArtwork", BackgroundColor3 = PAPER, BorderSizePixel = 0, ClipsDescendants = true, Visible = false }, results)
@@ -163,6 +167,22 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			for _, entry in ipairs(puzzle.colors) do table.insert(colors, entry.color) end
 		end
 		if victory then table.insert(colors, victory.tint) end
+		if winningTeam then
+			local trophy=make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.12,.32),Size=UDim2.fromOffset(48,48),BackgroundColor3=Theme.lavender,BorderSizePixel=0},confetti)
+			round(trophy,14)
+			local cup=make("Frame",{Position=UDim2.fromOffset(12,7),Size=UDim2.fromOffset(24,20),BackgroundColor3=Theme.gold,BorderSizePixel=0},trophy)
+			round(cup,7)
+			for _,side in ipairs({-1,1}) do
+				local handle=make("Frame",{Position=UDim2.fromOffset(if side==-1 then 6 else 30,9),Size=UDim2.fromOffset(12,12),BackgroundColor3=Theme.gold,BorderSizePixel=0},trophy)
+				round(handle,5)
+			end
+			make("Frame",{Position=UDim2.fromOffset(21,24),Size=UDim2.fromOffset(6,9),BackgroundColor3=Theme.gold,BorderSizePixel=0},trophy)
+			local foot=make("Frame",{Position=UDim2.fromOffset(14,32),Size=UDim2.fromOffset(20,6),BackgroundColor3=Theme.gold,BorderSizePixel=0},trophy)
+			round(foot,3)
+			local scale=make("UIScale",{Scale=.5},trophy)
+			TweenService:Create(scale,TweenInfo.new(.3,Enum.EasingStyle.Back),{Scale=1}):Play()
+			Debris:AddItem(trophy,1.6)
+		end
 		-- Two waves of paper tiles frame the reveal; the middle stays clear.
 		for i = 1, if winningTeam then 14 else 10 do
 			local side = if i % 2 == 0 then 1 else -1
@@ -192,23 +212,53 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	local resultsOpen, optionsOpen, overlayOpen, museumAudioOpen = false, false, false, false
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
+	local wallet, walletAmount = Drop.balance(gui, UDim2.new(1,-150,0,5), UDim2.fromOffset(100,35))
+	wallet.Visible = false
+	local settings = button(gui,"⚙",UDim2.new(1,-49,0,3),UDim2.fromOffset(44,40))
+	settings.Visible = false
+	local shortcuts = make("Frame",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-67),Size=UDim2.fromOffset(246,42),BackgroundTransparency=1,Visible=false},gui)
+	for index, entry in ipairs({{"Shop","openShop"},{"Collection","openMuseum"},{"Friends","quickFriends"}}) do
+		local control=button(shortcuts,entry[1],UDim2.fromOffset((index-1)*83,0),UDim2.fromOffset(80,42))
+		control.Activated:Connect(function() onAction(entry[2]) end)
+	end
+	local actualBalance, animating = nil, false
 	local rewardToast = label(gui, UDim2.new(.5,0,.18,0), UDim2.fromOffset(210,35), "", Enum.Font.GothamBold,16)
 	rewardToast.AnchorPoint = Vector2.new(.5,.5)
 	rewardToast.BackgroundColor3 = Color3.fromRGB(220,239,224)
 	rewardToast.BackgroundTransparency = .08
 	rewardToast.Visible = false
 	round(rewardToast,12)
+	Drop.icon(rewardToast,UDim2.fromOffset(8,4),UDim2.fromOffset(25,25))
 	local rewardVersion = 0
-	function api:reward(amount)
+	function api:reward(amount, balance)
 		rewardVersion += 1
 		local version = rewardVersion
-		rewardToast.Text = "+" .. tostring(amount) .. " Paint Drops"
+		actualBalance = balance
+		animating = true
+		wallet.Visible = true
+		walletAmount.Text = tostring(balance-amount)
+		rewardToast.Text = "+" .. tostring(amount)
 		rewardToast.Visible = true
 		rewardToast.Position = UDim2.new(.5,0,.18,0)
 		if not reduced then
-			TweenService:Create(rewardToast,TweenInfo.new(.35),{Position=UDim2.new(.5,0,.14,0)}):Play()
-		end
-		task.delay(2.5,function() if rewardVersion == version then rewardToast.Visible=false end end)
+			for index=1,5 do
+				local icon=Drop.icon(gui, UDim2.new(.5,-12,.27,index*9), UDim2.fromOffset(25,25))
+				TweenService:Create(icon,TweenInfo.new(Theme.motion.reward,Enum.EasingStyle.Quad,Enum.EasingDirection.In,0,false,index*.06),{Position=UDim2.new(1,-147,0,9),Size=UDim2.fromOffset(16,16)}):Play()
+				Debris:AddItem(icon,1.05)
+			end
+			for index=1,6 do
+				task.delay(.16+index*.1,function()
+					if rewardVersion==version then walletAmount.Text=tostring(math.floor(balance-amount+amount*index/6)) end
+				end)
+			end
+		else walletAmount.Text=tostring(balance) end
+		task.delay(2.5,function()
+			if rewardVersion == version then
+				rewardToast.Visible,animating=false,false
+				walletAmount.Text=tostring(actualBalance or balance)
+				wallet.Visible=current~=nil and current.phase=="lobby" and not overlayOpen
+			end
+		end)
 	end
 	-- Pulse only the existing control surface so layout and touch targets stay fixed.
 	local function glint(control)
@@ -255,6 +305,19 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		local battle = current.mode == "MosaicBattle" and current.teams ~= nil
 		local playing = current.phase == "playing" or current.phase == "preparing" or current.phase == "countdown" or (battle and current.phase == "waiting")
 		local lobby = current.phase == "lobby"
+		wallet.Position = UDim2.new(1,-155,0,5)
+		wallet.Visible = (lobby and not overlayOpen) or animating
+		settings.Visible, shortcuts.Visible = lobby and not overlayOpen, lobby and not overlayOpen
+		shortcuts.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -149 else -67)
+		if lobby then
+			musicButton.Visible,soundButton.Visible,effectsButton.Visible=true,true,true
+			panel.Visible = false
+			drawer.Visible = museumAudioOpen or (optionsOpen and not overlayOpen)
+			drawer.Position, drawer.Size = UDim2.new(.5,0,0,92), UDim2.fromOffset(math.min(340, math.max(200, gui.AbsoluteSize.X-20)),50)
+			layoutAudio(drawer,0,5,40)
+			change.Visible,leaveGame.Visible=false,false
+			return
+		end
 		local teaching = skip.Visible and playing
 		options.Visible = (small or battle) and (playing or lobby) and not teaching
 		drawer.Visible = (museumAudioOpen and lobby) or (options.Visible and optionsOpen and panel.Visible and not overlayOpen)
@@ -414,11 +477,13 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		if not saved or saved.sessionId ~= current.sessionId or saved.roundId ~= current.roundId then
 			viewResults.Text = "View results"
 			resultTitle.Text = "Mosaic complete!"
+			resultTitle.TextColor3 = Theme.ink
 			saveStatus.Text = if savedProgress and savedProgress.status == "retrying" then "Save pending · Retrying…" else "Saving artwork…"
 			updateNext()
 			return
 		end
-		resultTitle.Text = if saved.added then "Added to your museum!" else "Mosaic complete!"
+		resultTitle.Text = if saved.collectionComplete then "★ Collection complete!" elseif saved.personalBest then "★ New personal best!" elseif saved.added then "Added to your museum!" else "Mosaic complete!"
+		resultTitle.TextColor3 = if saved.collectionComplete or saved.personalBest then Color3.fromRGB(139,94,27) else Theme.ink
 		viewResults.Text = if saved.added then "Collected! · View results" else "View results"
 		viewResults.Size = UDim2.fromOffset(if saved.added then 210 else 154, 42)
 		for _, group in ipairs(Catalog.collections(catalog)) do
@@ -443,6 +508,8 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	end
 	function api:setProgress(data)
 		savedProgress = data
+		actualBalance = data.loaded and data.economy and data.economy.balance
+		if not animating then walletAmount.Text = if actualBalance then tostring(actualBalance) else "—" end
 		gallery:setProgress(data)
 		updateTips()
 		if current and current.phase == "complete" then updateResult() end
@@ -757,10 +824,10 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 			local won = battleRound and data.winner == data.team
 			local resultHeight = if battleRound then math.clamp(gui.AbsoluteSize.Y - 18, 196, 266) else 266
 			results.Size = UDim2.new(0.84, 0, 0, resultHeight)
-			resultTitle.Text = if battleRound then (if won then "Victory" elseif data.winner == 0 then "Draw" else "Defeat")
+			resultTitle.Text = if battleRound then (if won then "★ Victory" elseif data.winner == 0 then "Draw" else "Defeat")
 				elseif solo then "Solo mosaic complete!" else "Mosaic complete!"
 			updateResult()
-			resultTitle.TextColor3 = INK
+			if battleRound then resultTitle.TextColor3 = if won then Color3.fromRGB(139,94,27) else INK end
 			resultTitle.BackgroundTransparency = if battleRound then 0 else 1
 			resultTitle.BackgroundColor3 = if won then Color3.fromRGB(205, 235, 210) elseif battleRound and data.winner == 0 then Color3.fromRGB(224, 218, 243) else Color3.fromRGB(248, 218, 226)
 			choose.Visible = not battleRound
@@ -797,6 +864,7 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 		if value then optionsOpen = false end
 		if current then self:update(current, currentPuzzle) end
 	end
+	settings.Activated:Connect(function() optionsOpen = not optionsOpen layoutHud() end)
 	options.Activated:Connect(function()
 		optionsOpen = not optionsOpen
 		layoutHud()

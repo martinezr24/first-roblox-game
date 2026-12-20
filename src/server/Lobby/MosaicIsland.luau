@@ -95,6 +95,10 @@ end
 
 local function plaza(parent)
 	G.disc(parent, "PlazaPaving", Vector3.new(0, 5.09, 1), 49, 46, 0.28, C.cream, true)
+	for i=0,11 do
+		local angle=i*math.pi/6
+		G.part(parent,"SunburstPaver",Vector3.new(2.2,.06,4),CFrame.new(math.cos(angle)*17,5.29,math.sin(angle)*17)*CFrame.Angles(0,-angle,0),if i%2==0 then C.gold else C.rose:Lerp(C.cream,.55))
+	end
 	local fountain = G.group(parent, "GardenFountain")
 	G.disc(fountain, "FountainPedestal", Vector3.new(0, 5.53, 0), 17.5, 17.5, 0.58, C.lilac, true)
 	G.disc(fountain, "PorcelainBasin", Vector3.new(0, 6.08, 0), 15.5, 15.5, 0.6, C.cream, true)
@@ -266,6 +270,18 @@ local function supplyPavilion(parent)
 	for _, x in ipairs({-5.5, 5.5}) do
 		G.part(parent, "PavilionPost", Vector3.new(0.6, 6.8, 0.6), frame * CFrame.new(x, 3.4, -1.8), C.wood)
 	end
+	-- Blossom-roofed atelier with a tiled pitched roof and open display window.
+	for _, side in ipairs({-1,1}) do
+		G.part(parent,"PavilionSide",Vector3.new(.5,6,4.8),frame*CFrame.new(side*5.8,3,0.5),C.cream)
+		G.part(parent,"RoofPanel",Vector3.new(13,0.38,4.5),frame*CFrame.new(0,8.0,side*1.9)*CFrame.Angles(side*-.46,0,0),C.rose)
+		for i=-4,4 do
+			G.part(parent,"RoofTile",Vector3.new(1.2,.15,4.3),frame*CFrame.new(i*1.37,8.22,side*1.9)*CFrame.Angles(side*-.46,0,0),C.rose:Lerp(C.gold,.22))
+		end
+		local lantern=G.part(parent,"PavilionLantern",Vector3.new(.9,1.35,.9),frame*CFrame.new(side*5.3,4.8,-3),C.gold)
+		lantern.Material=Enum.Material.Neon
+		Decor.plant(parent,(frame*CFrame.new(side*7,0,-3)).Position, C.rose)
+	end
+	G.part(parent,"RoofRidge",Vector3.new(13.4,.48,.7),frame*CFrame.new(0,9.0,0),C.wood)
 	G.part(parent, "PavilionBack", Vector3.new(12, 6, 0.45), frame * CFrame.new(0, 3, 2.5), C.cream)
 	for i = -3, 3 do
 		G.part(parent, "StripedAwning", Vector3.new(1.85, 0.28, 6.5), frame * CFrame.new(i * 1.85, 6.8, 0) * CFrame.Angles(-0.13, 0, 0), if i % 2 == 0 then C.rose else C.cream)
@@ -301,6 +317,12 @@ function Island.create()
 	G.disc(scores, "ScoreTerrace", scorePosition, 15, 12, 0.22, C.cream, true)
 	local scoreFrame = CFrame.lookAt(scorePosition, Vector3.new(0,5.25,0))
 	local scoreboard = G.part(scores, "Scoreboard", Vector3.new(9,6,.6), scoreFrame * CFrame.new(0,4,0), C.lilac)
+	for _, side in ipairs({-1,1}) do
+		G.part(scores,"ScoreColumn",Vector3.new(.8,7,1),scoreFrame*CFrame.new(side*4.8,3.7,0),C.wood)
+		G.part(scores,"ScoreCap",Vector3.new(1.2,.5,1.2),scoreFrame*CFrame.new(side*4.8,7.35,0),C.gold)
+	end
+	G.part(scores,"ScoreCornice",Vector3.new(10.5,.7,1.3),scoreFrame*CFrame.new(0,7.25,0),C.lilac)
+	G.part(scores,"ScoreSill",Vector3.new(10.5,.55,1.1),scoreFrame*CFrame.new(0,.8,0),C.gold)
 	G.sign(scores, "ScoresSign", scorePosition + Vector3.new(0,8,0), "Mosaic Records", "Puzzle times & Battle victories", C.cream, 35)
 	local rankPrompt = Instance.new("ProximityPrompt")
 	rankPrompt.ObjectText, rankPrompt.ActionText = "Mosaic Records", "View leaderboards"
