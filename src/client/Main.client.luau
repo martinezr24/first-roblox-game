@@ -12,10 +12,10 @@ local audio = require(script.Parent.Modules:WaitForChild("MosaicAudio")).new()
 local event = ReplicatedStorage:WaitForChild("MosaicRemotes"):WaitForChild("Session")
 local MatchmakingMenu = require(script.Parent:WaitForChild("PlaceMenu"))
 local hud, pendingState, progress, mountingHud
-local museum, museumCatalog
+local museum, museumCatalog, shop, ranks
 local menuOpen = false
 local function syncOverlay()
-	if hud then hud:setOverlayOpen(menuOpen or museum ~= nil) end
+	if hud then hud:setOverlayOpen(menuOpen or museum ~= nil or shop ~= nil or ranks ~= nil) end
 end
 local matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
 	event:FireServer(action, value)
@@ -24,10 +24,12 @@ end, function(open)
 	syncOverlay()
 end)
 local effects = MosaicEffects.new(audio.effectsGroup)
+local setCosmetics = require(script.Parent.Modules.MosaicCosmetics).new()
 local audioReady, museumAudioOpen = false, false
 local audioSequence, audioRequests = 0, {}
 local currentState, currentPuzzle, cameraTween
 local admiring, seat, revealId, loadingRound = false, 0, 0, nil
+local setIslandMotion = require(script.Parent.Modules:WaitForChild("IslandMotion")).new()
 local sprayEnabled = false
 local function setSpray(emitter)
 	emitter.Enabled = sprayEnabled
@@ -38,6 +40,7 @@ local function syncSpray()
 	local enabled = currentState ~= nil and currentState.phase == "lobby" and not effects.reduced
 	if enabled == sprayEnabled then return end
 	sprayEnabled = enabled
+	setIslandMotion(enabled)
 	for _, emitter in ipairs(CollectionService:GetTagged("MosaicLobbySpray")) do setSpray(emitter) end
 end
 local function updateMusicContext(data)
@@ -128,6 +131,11 @@ if workspace.CurrentCamera then
 		end
 	end)
 end
+local function closeShop()
+	if shop then shop:close() shop = nil end
+	if ranks then ranks:close() ranks = nil end
+	syncOverlay()
+end
 local function closeMuseum()
 	if museum then
 		museum:close()
@@ -160,6 +168,7 @@ local function bindBoard(data, definition)
 end
 player.CharacterAdded:Connect(function(character)
 	closeMuseum()
+	closeShop()
 	restoreCamera()
 	if not character:WaitForChild("HumanoidRootPart", 10) or not character:WaitForChild("Humanoid", 10)
 		or character ~= player.Character then return end
@@ -219,15 +228,36 @@ local function applyState(data)
 		end
 		hud:update(data, currentPuzzle)
 	end
-event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
+event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmetic)
 	if kind == "cameraReset" then
 		if not admiring then followCharacter(player.Character, data) end
 	elseif kind == "progress" then
+		local old = progress and progress.economy
+		local reward = data.economy and data.economy.reward
+		if progress and progress.loaded and old and reward and reward.amount > 0 and (not old.reward or old.reward.token ~= reward.token)
+			and data.economy.balance > old.balance and hud then
+			hud:reward(reward.amount)
+		end
 		progress = data
 		applyAudioProgress(data)
 		if hud then hud:setProgress(data) end
 		if museum then museum:setProgress(data) end
+		if shop then shop:setProgress(data) end
+	elseif kind == "ranks" and hud and currentState and currentState.phase == "lobby" and not ranks then
+		closeMuseum()
+		closeShop()
+		ranks = require(script.Parent.Modules.MosaicRanks).open(player.PlayerGui, closeShop, function(key) event:FireServer("rankRead",key) end)
+		syncOverlay()
+	elseif kind == "rankRows" and ranks then ranks:rows(data,row)
+	elseif kind == "shop" and hud and currentState and currentState.phase == "lobby" and not shop then
+		closeMuseum()
+		closeShop()
+		shop = require(script.Parent.Modules.MosaicShop).open(player.PlayerGui, progress, closeShop, function(action, value)
+			event:FireServer(action, value)
+		end)
+		syncOverlay()
 	elseif kind == "museum" and hud and currentState and currentState.phase == "lobby" and not museum then
+		closeShop()
 		local Museum = require(script.Parent.Modules:WaitForChild("MosaicMuseum"))
 		if currentState.phase == "lobby" and not museum then
 			museum = Museum.open(player.PlayerGui, museumCatalog, progress, closeMuseum, function()
@@ -238,7 +268,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			syncOverlay()
 		end
 	elseif kind == "queue" or kind == "queueOpen" then
-		if kind == "queueOpen" then closeMuseum() end
+		if kind == "queueOpen" then closeMuseum() closeShop() end
 		matchmaking:update(data, kind == "queueOpen")
 	elseif kind == "matchFound" then
 		matchmaking:flash(if data == "MosaicBattle" then "Battle found!" elseif currentState and currentState.phase == "lobby" then "Partner found! Opening arena…" else "Partner found! Choose a puzzle together.")
@@ -260,6 +290,7 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 				audio:setVolumes(if audioReady then musicVolume else 0, effectsVolume)
 				local visualsChanged = effects.reduced ~= reduced
 				effects.soundEnabled, effects.reduced = effectsVolume > 0, reduced
+				setCosmetics(not reduced)
 				if currentState and visualsChanged then
 					syncSpray()
 					effects:refreshHints(currentState, true)
@@ -272,12 +303,12 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn)
 			syncOverlay()
 		end)
 	elseif kind == "state" then
-		if data.phase ~= "lobby" then closeMuseum() end
+		if data.phase ~= "lobby" then closeMuseum() closeShop() end
 		updateMusicContext(data)
 		matchmaking:setLobby(data.phase == "lobby")
 		if hud then applyState(data) else pendingState = data end
 	elseif kind == "paint" and currentState and data == currentState.sessionId and type(row) == "number" and type(column) == "number" and type(lastColumn) == "number" then
-		effects:paint(tostring(data) .. ":" .. tostring(row), column, lastColumn, currentState.mode == "MosaicBattle")
+		effects:paint(tostring(data) .. ":" .. tostring(row), column, lastColumn, currentState.mode == "MosaicBattle", cosmetic)
 	end
 end)
 event:FireServer("sync")

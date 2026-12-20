@@ -8,6 +8,7 @@ local shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local AudioConfig = require(shared:WaitForChild("AudioConfig"))
 local HUD = {}
+local Shop = require(shared.ShopCatalog)
 local CORAL, SKY = Color3.fromRGB(199, 101, 123), Color3.fromRGB(74, 141, 184)
 local INK, PAPER = Color3.fromRGB(70, 68, 78), Color3.fromRGB(255, 252, 247)
 local function make(class, properties, parent)
@@ -155,11 +156,13 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	local function celebrate(winningTeam, puzzle)
 		if reduced then return end
 		local colors = {}
+		local victory = Shop.get(game:GetService("Players").LocalPlayer:GetAttribute("MosaicVictoryeffects"))
 		if winningTeam then
 			colors = { if winningTeam == 1 then CORAL else SKY, PAPER, Color3.fromRGB(255, 214, 152) }
 		else
 			for _, entry in ipairs(puzzle.colors) do table.insert(colors, entry.color) end
 		end
+		if victory then table.insert(colors, victory.tint) end
 		-- Two waves of paper tiles frame the reveal; the middle stays clear.
 		for i = 1, if winningTeam then 14 else 10 do
 			local side = if i % 2 == 0 then 1 else -1
@@ -189,6 +192,24 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick)
 	local resultsOpen, optionsOpen, overlayOpen, museumAudioOpen = false, false, false, false
 	local soloResult = label(results, UDim2.fromOffset(14, 74), UDim2.new(1, -28, 0, 46), "", Enum.Font.GothamBold, 15)
 	local api = {}
+	local rewardToast = label(gui, UDim2.new(.5,0,.18,0), UDim2.fromOffset(210,35), "", Enum.Font.GothamBold,16)
+	rewardToast.AnchorPoint = Vector2.new(.5,.5)
+	rewardToast.BackgroundColor3 = Color3.fromRGB(220,239,224)
+	rewardToast.BackgroundTransparency = .08
+	rewardToast.Visible = false
+	round(rewardToast,12)
+	local rewardVersion = 0
+	function api:reward(amount)
+		rewardVersion += 1
+		local version = rewardVersion
+		rewardToast.Text = "+" .. tostring(amount) .. " Paint Drops"
+		rewardToast.Visible = true
+		rewardToast.Position = UDim2.new(.5,0,.18,0)
+		if not reduced then
+			TweenService:Create(rewardToast,TweenInfo.new(.35),{Position=UDim2.new(.5,0,.14,0)}):Play()
+		end
+		task.delay(2.5,function() if rewardVersion == version then rewardToast.Visible=false end end)
+	end
 	-- Pulse only the existing control surface so layout and touch targets stay fixed.
 	local function glint(control)
 		if reduced or not control or control:FindFirstChild("InkGlint") then return end

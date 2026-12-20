@@ -7,6 +7,7 @@ local Character = require(script.Parent.ArenaCharacter)
 local MosaicWorld = require(script.Parent.MosaicWorld)
 local PaintBoard = require(script.Parent.PaintBoard)
 
+local PlayerData = require(script.Parent.Parent.Infrastructure.PlayerData)
 local Battle = {}
 local MODE = "MosaicBattle"
 local COUNTDOWN = 3
@@ -149,6 +150,10 @@ function Battle.new(config, origin, members, event)
 		for _, seat in ipairs(seats) do
 			releaseRoot(seat)
 			seat.rematch = false
+			if (why == "painted" or why == "time") and not seat.left then
+				local state = teams[seat.team].board.state
+				PlayerData.battle(self, seat.player, puzzleId, finalTime, result == seat.team, state:isComplete(), seat.painted, state.total)
+			end
 		end
 		self:broadcast()
 	end
@@ -271,7 +276,7 @@ function Battle.new(config, origin, members, event)
 					changed = true
 					for _, teammate in ipairs(teams[seat.team].seats) do
 						if exhausted and teammate.selected == key then teammate.selected = board:nextColor(teammate.slot) end
-						event:FireClient(teammate.player, "paint", self.id, self.roundId, row, column)
+						event:FireClient(teammate.player, "paint", self.id, self.roundId, row, column, seat.player:GetAttribute("MosaicPaintingeffects"))
 					end
 				end
 			end

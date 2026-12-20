@@ -37,16 +37,39 @@ function Profile.audioPreference(profile, channel)
 	return nil, -math.huge
 end
 
+function Profile.economy(profile)
+	local data = profile and profile.economy or {}
+	assert(type(data) == "table" and validNumber(data.balance or 0) and validNumber(data.earned or 0) and validNumber(data.victories or 0), "Invalid economy")
+	return { balance = data.balance or 0, owned = table.clone(data.owned or {}), equipped = table.clone(data.equipped or {}),
+		day = data.day or 0, earned = data.earned or 0, victories = data.victories or 0,
+		battleBest = table.clone(data.battleBest or {}), battleCompleted = data.battleCompleted or 0, equipTimes = table.clone(data.equipTimes or {}), reward = data.reward }
+end
+
 function Profile.merge(value, batch, now)
 	local previous = Profile.read(value)
 	local profile = table.clone(previous)
 	profile.puzzles = table.clone(previous.puzzles)
 	profile.receipts = {}
+	local economy = Profile.economy(previous)
+	profile.economy = economy
 	local cutoff = now - Profile.receiptLifetime
 	for token, timestamp in pairs(previous.receipts) do
 		if timestamp >= cutoff then profile.receipts[token] = timestamp end
 	end
 	for _, result in ipairs(batch) do
+		if result.shop then
+			local item = result.shop
+			if result.equip then
+				if economy.owned[item.id] and (result.changedAt or 0) > (economy.equipTimes[item.category] or -1) then
+					economy.equipped[item.category] = if result.unequip then nil else item.id
+					economy.equipTimes[item.category] = result.changedAt
+				end
+			elseif not economy.owned[item.id] and economy.balance >= item.cost then
+				economy.balance -= item.cost
+				economy.owned[item.id] = true
+			end
+			continue
+		end
 		if result.audioPreference then
 			local _, previousTime = Profile.audioPreference(profile, result.audioPreference)
 			if result.changedAt > previousTime then
@@ -71,6 +94,23 @@ function Profile.merge(value, batch, now)
 		assert(result.timestamp >= cutoff, "Completion receipt expired")
 		if profile.receipts[result.token] then continue end
 		profile.receipts[result.token] = result.timestamp
+		local day = math.floor(result.timestamp / 86400)
+		if day > economy.day then economy.day, economy.earned = day, 0 end
+		local function grant(amount)
+			local allowed = if day == economy.day then math.max(0, math.min(amount, 600 - economy.earned)) else 0
+			economy.earned += allowed
+			economy.balance += allowed
+			economy.reward = { token = result.token, amount = allowed }
+		end
+		if result.battle then
+			if result.won then economy.victories += 1 end
+			if result.finished then
+				economy.battleCompleted += 1
+				economy.battleBest[result.puzzleId] = math.min(economy.battleBest[result.puzzleId] or math.huge, result.seconds)
+			end
+			grant(result.reward or 0)
+			continue
+		end
 		local old = profile.puzzles[result.puzzleId]
 		local record = if old then table.clone(old) else { count = 0, bestSeconds = {} }
 		-- Keep discovery tied to the first accepted write, even after an ambiguous retry.
@@ -91,6 +131,12 @@ function Profile.merge(value, batch, now)
 			end
 			if full then record.collectionFinishToken = result.token end
 		end
+		local unique = 0
+		for _ in pairs(profile.puzzles) do unique += 1 end
+		local bonus = if not old then 10 else 0
+		if record.collectionFinishToken == result.token then bonus += 40 end
+		if not old and unique % 5 == 0 then bonus += 25 end
+		grant(if result.reward and result.reward > 0 then result.reward + bonus else 0)
 	end
 	return profile
 end

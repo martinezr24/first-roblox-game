@@ -71,3 +71,7 @@ The content expansion adds five rectangular grid sizes (14×10, 16×12, 12×18, 
 The next review gate is a first-time pair reaching a shared canvas, finding their finished art and painting together again without coaching.
 
 P0.4 instrumentation and review criteria are in [Analytics](ANALYTICS.md) and the [closed alpha playtest plan](PLAYTEST_PLAN.md).
+
+## Earnable progression and customization
+
+The Paint Drops milestone adds the Pavilion shop, Garden Minis unlockable artwork, persistent cosmetic equipment, and Mosaic Records. Battle now records eligible victories and completed-board times separately from cooperative museum progress. See [economy balancing, persistence and playtests](ECONOMY.md). Real Robux purchase configuration remains deferred until a product decision and live commerce testing.

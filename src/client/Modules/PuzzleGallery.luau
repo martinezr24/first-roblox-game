@@ -362,6 +362,8 @@ function Gallery.mount(parent, catalog, onAction)
 		end
 		local you = selectionName(choice)
 		local selectedHere = pageById[choice] == page
+		local definition = Catalog.get(choice)
+		local locked = definition and definition.unlockItem and not ((data.accessible and data.accessible[choice]) or (progress.economy and progress.economy.owned[definition.unlockItem]))
 		local partner = if data.active then selectionName(data.partnerVote) else "Waiting for player"
 		local matched = data.active and data.yourVote ~= "" and data.yourVote == data.partnerVote
 		if solo then
@@ -374,13 +376,15 @@ function Gallery.mount(parent, catalog, onAction)
 			status.Text = string.format("You: %s  ·  %s\nPartner: %s  ·  %s", you, if data.yourReady then "Ready" else "Not ready", partner, if data.partnerReady then "Ready" else "Not ready")
 		end
 		status.TextColor3 = if matched then SAGE else INK
-		ready.Text = if solo then (if openingStudio then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
+		ready.Text = if locked then "Unlock at Artist’s Pavilion" elseif solo then (if openingStudio then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
 		ready.TextTransparency = if data.seat == 0 or openingStudio or (solo and not selectedHere) then 0.5 else 0
 		ready.BackgroundColor3 = if matched or (solo and selectedHere) then MINT else Color3.fromRGB(227, 236, 226)
 		for id, card in pairs(cards) do
 			if id ~= MYSTERY then
 				local record = progress.completed[id]
-				card.collected.Text = if record then "✓ Collected" elseif progress.status == "ready" then "Not collected" else ""
+				local item = Catalog.get(id).unlockItem
+				local lockedCard = item and not ((data.accessible and data.accessible[id]) or (progress.economy and progress.economy.owned[item]))
+				card.collected.Text = if record then "✓ Collected" elseif lockedCard then "Unlock in shop" elseif progress.status == "ready" then "Not collected" else ""
 				card.collected.TextColor3 = if record then SAGE else MUTED
 				card.best.Text = ""
 				if record and (record.bestSeconds.Solo or record.bestSeconds.ClassicDuo) then
@@ -405,6 +409,8 @@ function Gallery.mount(parent, catalog, onAction)
 		if not current or current.seat == 0 or current.busy or page == 0 then return end
 		if current.mode == "Solo" then
 			if not soloChoice or soloRequest or pageById[soloChoice] ~= page then return end
+			local item = Catalog.get(soloChoice).unlockItem
+			if item and not (progress.economy and progress.economy.owned[item]) then return end
 			local request = {}
 			soloRequest, soloRequestError = request, nil
 			render()
@@ -416,6 +422,8 @@ function Gallery.mount(parent, catalog, onAction)
 				render()
 			end)
 		elseif current.yourReady or (current.active and current.yourVote == current.partnerVote) then
+			local definition = Catalog.get(current.yourVote)
+			if not current.yourReady and definition and definition.unlockItem and not ((current.accessible and current.accessible[current.yourVote]) or (progress.economy and progress.economy.owned[definition.unlockItem])) then return end
 			onAction("ready", not current.yourReady)
 		end
 	end)

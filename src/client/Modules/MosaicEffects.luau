@@ -3,6 +3,7 @@ local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 local Effects = {}
+local Shop = require(game:GetService("ReplicatedStorage").Shared.ShopCatalog)
 function Effects.new(soundGroup)
 	local self = { soundEnabled = true, reduced = false, selected = "", roundId = -1, activeEffects = 0 }
 	local sound = Instance.new("Sound")
@@ -143,7 +144,7 @@ function Effects.new(soundGroup)
 			end
 		end
 	end
-	function self:paint(roundId, row, column, battle)
+	function self:paint(roundId, row, column, battle, cosmetic)
 		if not tiles or not puzzle or self.boundRound ~= roundId then return end
 		local tile = tiles:FindFirstChild(string.format("Tile_%02d_%02d", row, column))
 		if not tile then return end
@@ -185,7 +186,8 @@ function Effects.new(soundGroup)
 		particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
 		particles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 		particles.LightEmission, particles.Parent = 0.4, attachment
-		particles.Color = ColorSequence.new(ink, ink:Lerp(Color3.new(1, 1, 1), 0.4))
+		local item = Shop.get(cosmetic)
+		particles.Color = ColorSequence.new(ink, if item and item.category == "Painting effects" then item.tint else ink:Lerp(Color3.new(1, 1, 1), 0.4))
 		particles:Emit(if battle then 3 else 4)
 		Debris:AddItem(overlay, 0.65)
 		task.delay(0.65, function() if generation == currentGeneration then self.activeEffects -= 1 end end)

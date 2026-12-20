@@ -8,7 +8,7 @@ local function finite(value) return type(value) == "number" and math.abs(value) 
 local function userId(value) return finite(value) and value % 1 == 0 and value ~= 0 and math.abs(value) < 2^53 end
 
 local validates = {
-	sync = noValue, quickPlay = noValue, quickSolo = function(value) return value == nil or finite(value) end,
+	rankRead = shortId, shopBuy = shortId, shopEquip = shortId, shopUnequip = shortId, sync = noValue, quickPlay = noValue, quickSolo = function(value) return value == nil or finite(value) end,
 	browseFriends = noValue, queueJoin = noValue, queueCancel = noValue,
 	partyAccept = userId, partyDecline = userId, partyInvite = userId, partyLeave = noValue, partyPlay = function(value) return value == "ClassicDuo" or value == "MosaicBattle" end,
 	soloStart = shortId, vote = shortId, ready = boolean,

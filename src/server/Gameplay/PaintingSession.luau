@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local Modes = require(shared:WaitForChild("ModeConfig"))
+local Shop = require(shared.ShopCatalog)
 local PlayerData = require(script.Parent.Parent.Infrastructure.PlayerData)
 local PaintBoard = require(script.Parent.PaintBoard)
 local Character = require(script.Parent.ArenaCharacter)
@@ -47,12 +48,20 @@ function PaintingSession.new(config, origin, members, event)
 		if not slot then return nil end
 		local partnerSeat = if #seats == 2 then seats[3 - slot] else nil
 		local partner = partnerSeat and partnerSeat.player
+		local accessible = {}
+		for _, entry in ipairs(catalog) do
+			if entry.unlockItem then
+				for _, member in ipairs(members) do
+					if PlayerData.canPlay(member, entry.id) then accessible[entry.id] = true break end
+				end
+			end
+		end
 		local scores = {}
 		for _, member in ipairs(members) do
 			table.insert(scores, { name = member.DisplayName, count = contributions[member.UserId] or 0, userId = member.UserId })
 		end
 		return {
-			sessionId = id, mode = self.mode, arenaName = world.instance.Name, arenaOrigin = origin,
+			sessionId = id, mode = self.mode, arenaName = world.instance.Name, arenaOrigin = origin, accessible = accessible,
 			phase = self.phase, puzzleId = puzzleId or "", roundId = self.roundId,
 			seat = slot, colorRule = colorRule, allowedColors = board and board.palettes[slot] or {}, selected = seats[slot].selected,
 			individual = contributions[player.UserId] or 0, partnerName = partner and partner.DisplayName or "",
@@ -124,10 +133,26 @@ function PaintingSession.new(config, origin, members, event)
 	local function startRound(idValue)
 		local definition = Catalog.get(idValue)
 		if not definition then return end
+		local entitled = solo and self.roundId == 0 and idValue == config.puzzleId -- initial Solo handoff was validated by lobby
+		for _, member in ipairs(members) do
+			if PlayerData.canPlay(member, idValue) then entitled = true break end
+		end
+		if not entitled then
+			resetReady()
+			self:broadcast()
+			return
+		end
 		puzzleId = idValue
 		contributions, completionTime = {}, nil
 		self.roundId += 1
 		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
+		local host = members[1]
+		local frame = world.instance:FindFirstChild("CanvasFrame")
+		local garden = world.instance:FindFirstChild("Garden")
+		local frameItem = Shop.get(host:GetAttribute("MosaicArtworkframes"))
+		local environment = Shop.get(host:GetAttribute("MosaicEnvironments"))
+		if frame then frame.Color = if frameItem then frameItem.tint else Color3.fromRGB(192,169,149) end
+		if garden then garden.Color = if environment then environment.tint else Color3.fromRGB(198,220,195) end
 		startedAt = nil
 		self.phase = "preparing"
 		for index, seat in ipairs(seats) do
@@ -193,7 +218,13 @@ function PaintingSession.new(config, origin, members, event)
 				end
 			end
 			if allReady then
-				if choice == MYSTERY then choice = catalog[random:NextInteger(1, #catalog)].id end
+				if choice == MYSTERY then
+					local available = {}
+					for _, entry in ipairs(catalog) do
+						if not Catalog.get(entry.id).unlockItem then table.insert(available, entry) end
+					end
+					choice = available[random:NextInteger(1, #available)].id
+				end
 				startRound(choice)
 			else self:broadcast() end
 		elseif (self.phase == "preparing" or self.phase == "countdown" or self.phase == "playing") and action == "select" and board:allows(slot, value) then
@@ -279,9 +310,9 @@ function PaintingSession.new(config, origin, members, event)
 						finishedBefore = true
 						roundEvent("PuzzleCompleted", completionTime)
 						for _, member in ipairs(members) do Analytics.step(member, 7) end
-						PlayerData.complete(self, puzzleId, completionTime)
+						PlayerData.complete(self, puzzleId, completionTime, contributions, board.state.total)
 					end
-					for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column) end
+					for _, member in ipairs(self.players) do event:FireClient(member, "paint", id, self.roundId, row, column, seat.player:GetAttribute("MosaicPaintingeffects")) end
 					self:broadcast()
 					if board.state:isComplete() then break end
 				end

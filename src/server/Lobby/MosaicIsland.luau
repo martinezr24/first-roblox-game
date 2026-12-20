@@ -229,6 +229,60 @@ local function decorate(parent, artwork)
 	end
 end
 
+local function gardenWalk(parent, artwork)
+	-- A small courtyard on the north-west meadow, with the main paths kept open.
+	local center = Vector3.new(-34, 5.18, -44)
+	G.disc(parent, "GalleryCourt", center, 29, 19, 0.3, C.cream, true)
+	G.path(parent, Vector3.new(-12, 5.22, -30), Vector3.new(-28, 5.22, -40), 4.5, {C.cream, C.gold})
+	for index, x in ipairs({-43, -34, -25}) do
+		local pos = Vector3.new(x, 5.34, -49)
+		Decor.easel(parent, CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1)), artwork[index], 1.5)
+	end
+	Decor.bench(parent, CFrame.lookAt(center + Vector3.new(0, 0.15, 6), center), C.mint)
+	G.sign(parent, "GalleryGardenSign", center + Vector3.new(0, 8, -5), "Garden Gallery", "Art from Mosaic Island", C.cream, 30)
+	for index, pos in ipairs({Vector3.new(-48, 5, -40), Vector3.new(-22, 5, -43), Vector3.new(25, 5, -42), Vector3.new(31, 5, 25)}) do
+		Decor.plant(parent, pos, ({C.rose,C.gold,C.lilac,C.rose})[index])
+		local butterfly = G.group(parent, "GardenButterfly")
+		local middle = pos + Vector3.new(0, 3, 0)
+		G.part(butterfly, "Body", Vector3.new(0.15, 0.14, 0.7), middle, C.ink)
+		for _, side in ipairs({-1, 1}) do
+			G.part(butterfly, "Wing", Vector3.new(0.54, 0.13, 0.7), CFrame.new(middle + Vector3.new(side * 0.31, 0, 0)) * CFrame.Angles(0, 0, side * 0.4), if index % 2 == 0 then C.gold else C.rose, false, Enum.PartType.Ball)
+		end
+		butterfly:AddTag("MosaicButterfly")
+	end
+	for index, pos in ipairs({Vector3.new(-72, 45, -80), Vector3.new(50, 54, -96), Vector3.new(91, 47, 42)}) do
+		local cloud = G.group(parent, "Cloud")
+		for j = -1, 1 do
+			G.part(cloud, "CloudPuff", Vector3.new(19, 6 + (1 - math.abs(j)) * 4, 10), pos + Vector3.new(j * 9, 0, 0), Color3.fromRGB(252, 245, 239), false, Enum.PartType.Ball)
+		end
+		cloud:AddTag("MosaicCloud")
+	end
+end
+
+local function supplyPavilion(parent)
+	local center = Vector3.new(34, 5.26, -38)
+	local frame = CFrame.lookAt(center, Vector3.new(20, center.Y, -15))
+	G.disc(parent, "PavilionTerrace", center, 22, 16, 0.23, C.cream, true)
+	for _, x in ipairs({-5.5, 5.5}) do
+		G.part(parent, "PavilionPost", Vector3.new(0.6, 6.8, 0.6), frame * CFrame.new(x, 3.4, -1.8), C.wood)
+	end
+	G.part(parent, "PavilionBack", Vector3.new(12, 6, 0.45), frame * CFrame.new(0, 3, 2.5), C.cream)
+	for i = -3, 3 do
+		G.part(parent, "StripedAwning", Vector3.new(1.85, 0.28, 6.5), frame * CFrame.new(i * 1.85, 6.8, 0) * CFrame.Angles(-0.13, 0, 0), if i % 2 == 0 then C.rose else C.cream)
+	end
+	local counter = G.part(parent, "DisplayCounter", Vector3.new(10, 2.2, 2.8), frame * CFrame.new(0, 1.18, -0.5), C.wood, true)
+	for i, tint in ipairs({C.rose, C.mint, C.lilac}) do
+		Decor.bucket(parent, (frame * CFrame.new((i - 2) * 3, 2.35, -0.5)).Position, 0.53, tint)
+	end
+	G.sign(parent, "SuppliesSign", center + Vector3.new(0, 8.2, 0), "Artist's Pavilion", "Paint & brushes", C.rose:Lerp(C.cream, 0.5), 30)
+	G.path(parent, Vector3.new(15, 5.22, -24), Vector3.new(29, 5.22, -33), 4.5, {C.cream, C.rose})
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText, prompt.ObjectText = "Browse shop", "Artist's Pavilion"
+	prompt.RequiresLineOfSight, prompt.MaxActivationDistance = false, 12
+	prompt.Parent = counter
+	return prompt
+end
+
 function Island.create()
 	local model = G.group(workspace, "MosaicIsland")
 	local paths = G.group(model, "MosaicPaths")
@@ -240,6 +294,27 @@ function Island.create()
 		require(puzzles:WaitForChild("PocketBunny")), require(puzzles:WaitForChild("BerryDonut")) }
 	local soloPrompt, battlePrompt, museumPrompt, areas = secondaryDestinations(G.group(model, "Destinations"), paths, artwork)
 	decorate(G.group(model, "GardenDecor"), artwork)
+	gardenWalk(G.group(model, "GalleryGarden"), artwork)
+	local shopPrompt = supplyPavilion(G.group(model, "ArtistPavilion"))
+	local scores = G.group(model, "LeaderboardCourt")
+	local scorePosition = Vector3.new(53, 5.25, 14)
+	G.disc(scores, "ScoreTerrace", scorePosition, 15, 12, 0.22, C.cream, true)
+	local scoreFrame = CFrame.lookAt(scorePosition, Vector3.new(0,5.25,0))
+	local scoreboard = G.part(scores, "Scoreboard", Vector3.new(9,6,.6), scoreFrame * CFrame.new(0,4,0), C.lilac)
+	G.sign(scores, "ScoresSign", scorePosition + Vector3.new(0,8,0), "Mosaic Records", "Puzzle times & Battle victories", C.cream, 35)
+	local rankPrompt = Instance.new("ProximityPrompt")
+	rankPrompt.ObjectText, rankPrompt.ActionText = "Mosaic Records", "View leaderboards"
+	rankPrompt.RequiresLineOfSight, rankPrompt.MaxActivationDistance = false, 12
+	rankPrompt.Parent = scoreboard
+	local boardGui = Instance.new("SurfaceGui")
+	boardGui.Face, boardGui.SizingMode, boardGui.PixelsPerStud = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 42
+	boardGui.Parent = scoreboard
+	local boardText = Instance.new("TextLabel")
+	boardText.Size = UDim2.fromScale(1,1)
+	boardText.BackgroundColor3 = C.cream
+	boardText.Font, boardText.TextColor3, boardText.TextScaled = Enum.Font.GothamBold, C.ink, true
+	boardText.Text = "Mosaic Records"
+	boardText.Parent = boardGui
 	applyLighting()
 
 	local spawn = Instance.new("SpawnLocation")
@@ -250,7 +325,7 @@ function Island.create()
 	spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = false, false, false
 	spawn.Parent = model
 	table.insert(areas, { name = "Classic Duo", position = prompt.Parent.Position, detail = "Invite a friend or find a partner" })
-	return { model = model, areas = areas, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, museumPrompt = museumPrompt, spawn = spawn.Position + Vector3.new(0, 3.75, 0) }
+	return { model = model, shopPrompt = shopPrompt, rankPrompt = rankPrompt, boardText = boardText, areas = areas, prompt = prompt, soloPrompt = soloPrompt, battlePrompt = battlePrompt, museumPrompt = museumPrompt, spawn = spawn.Position + Vector3.new(0, 3.75, 0) }
 end
 
 return Island

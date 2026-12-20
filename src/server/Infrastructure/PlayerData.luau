@@ -6,6 +6,8 @@ local Profile = require(script.Parent.ProgressProfile)
 local shared = game:GetService("ReplicatedStorage").Shared
 local Catalog = require(shared.PuzzleCatalog)
 local AudioConfig = require(shared.AudioConfig)
+local Shop = require(shared.ShopCatalog)
+local Boards = require(script.Parent.Leaderboards)
 local PlayerData = {}
 
 local studio = RunService:IsStudio()
@@ -28,7 +30,9 @@ local function load(key)
 	if mock then return Profile.read(memory[key]) end
 	local options = Instance.new("DataStoreGetOptions")
 	options.UseCache = false
-	return Profile.read(dataStore():GetAsync(key, options))
+	local profile = Profile.read(dataStore():GetAsync(key, options))
+	Profile.economy(profile)
+	return profile
 end
 
 local function save(key, batch)
@@ -97,12 +101,16 @@ local function publish(state)
 			}
 		end
 	end
+	local economy = Profile.economy(state.profile)
+	for _, category in ipairs({"Painting effects", "Player trails", "Artwork frames", "Environments", "Brush skins", "Companions", "Victory effects"}) do
+		player:SetAttribute("Mosaic" .. category:gsub(" ", ""), economy.equipped[category] or "")
+	end
 	remote:FireClient(player, "progress", {
 		showTutorial = state.profile ~= nil and not state.profile.tutorialDismissed
 			and not state.dismissRequested and next(state.profile.puzzles) == nil,
 		status = status, loaded = state.profile ~= nil, completed = completed, lastSave = state.lastSave,
 		audioPreferences = { music = audioLevel(state, "music"), effects = audioLevel(state, "effects") },
-		audioAck = state.audioAck,
+		audioAck = state.audioAck, economy = Profile.economy(state.profile),
 	})
 end
 
@@ -139,7 +147,7 @@ local function run(state)
 					end
 					continue
 				end
-				if saved.dismissTutorial or saved.audioPreference then continue end
+				if saved.dismissTutorial or saved.audioPreference or saved.shop or saved.battle then continue end
 				local first = result.puzzles[saved.puzzleId].discoveryToken == saved.token
 				Analytics.event(state.player, if first then "ArtworkAdded" else "ArtworkRepeated", saved.mode, 1, saved.puzzleId)
 				if result.puzzles[saved.puzzleId].collectionFinishToken == saved.token then
@@ -150,7 +158,16 @@ local function run(state)
 					added = result.puzzles[saved.puzzleId].discoveryToken == saved.token,
 				}
 			end
+			local wasLoaded = state.profile ~= nil
 			state.profile = result
+			if not wasLoaded then
+				local snapshot = table.clone(result)
+				snapshot.economy = Profile.economy(result)
+				pcall(Boards.submit, state.userId, snapshot, {})
+			end
+			for _, item in ipairs(batch) do
+				if item.token then pcall(Boards.submit, state.userId, result, batch) break end
+			end
 			for _ = 1, #batch do table.remove(state.pending, 1) end
 			delay = 1
 			publish(state)
@@ -295,7 +312,40 @@ function PlayerData.dismissTutorial(player)
 	return true
 end
 
-function PlayerData.complete(session, puzzleId, seconds)
+function PlayerData.shop(player, id, equip, unequip)
+	local state = states[player.UserId]
+	local item = Shop.get(id)
+	if closing or not state or state.player ~= player or not state.profile or not item or item.currency ~= "PaintDrops" or (equip and item.collectionId) then return end
+	if state.shopAt and os.clock() - state.shopAt < 0.5 then return end
+	state.shopAt = os.clock()
+	table.insert(state.pending, {shop = item, equip = equip, unequip = unequip, timestamp = os.time(), changedAt = workspace:GetServerTimeNow()})
+	schedule(state)
+	publish(state)
+end
+
+function PlayerData.canPlay(player, puzzleId)
+	local puzzle = Catalog.get(puzzleId)
+	if not puzzle then return false end
+	local state = states[player.UserId]
+	if not puzzle.unlockItem then return true end
+	return state and state.profile and Profile.economy(state.profile).owned[puzzle.unlockItem] == true
+end
+
+local function reward(puzzleId)
+	local puzzle = Catalog.get(puzzleId)
+	return math.floor(puzzle.width * puzzle.height / 24) + ({Easy = 12, Medium = 20, Hard = 30})[puzzle.difficulty]
+end
+
+function PlayerData.battle(session, player, puzzleId, seconds, won, finished, tiles, total)
+	local state = states[player.UserId]
+	if closing or not state or state.player ~= player or tiles < math.max(3, math.ceil(total * 0.08)) or seconds < 10 then return end
+	local token = session.id .. ":" .. session.roundId
+	table.insert(state.pending, {battle = true, token = token, timestamp = os.time(), puzzleId = puzzleId, seconds = seconds,
+		won = won, finished = finished, reward = math.floor(reward(puzzleId) * (if won then 1 else 0.5))})
+	schedule(state)
+end
+
+function PlayerData.complete(session, puzzleId, seconds, contributions, total)
 	if closing or session.phase ~= "complete" then return end
 	if session.mode ~= "Solo" and session.mode ~= "ClassicDuo" then return end
 	local timestamp = os.time()
@@ -318,6 +368,7 @@ function PlayerData.complete(session, puzzleId, seconds)
 			sessionId = session.id, roundId = session.roundId,
 			token = token, timestamp = timestamp, puzzleId = puzzleId, mode = session.mode,
 			collection = collection, seconds = seconds, partnerId = partner and partner.UserId,
+			reward = if contributions and seconds >= 8 and (contributions[player.UserId] or 0) >= math.max(2, math.ceil((total or 1) * 0.05)) then reward(puzzleId) else 0,
 		})
 		schedule(state)
 		publish(state)

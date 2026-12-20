@@ -1,5 +1,7 @@
 -- Access describes the collection. Player grants and round access belong on the server.
 local definitions = {
+	{ id = "garden_minis", name = "Garden Minis", order = 50, access = "Earnable", unlockItem = "garden_pack",
+		description = "Little moments from a garden walk." },
 	{
 		id = "starter", name = "Starter Collection", order = 10, access = "Free",
 		description = "Get started with friendly animals, sweet treats, and peaceful views.",

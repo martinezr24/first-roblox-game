@@ -8,15 +8,17 @@ function Decor.tree(parent, p, color, scale)
 	end
 	piece("Trunk", Vector3.new(1.5, 6, 1.5), Vector3.new(0, 3, 0), C.wood)
 	piece("Crown", Vector3.new(8, 7, 7), Vector3.new(0, 7, 0), color, Enum.PartType.Ball).CastShadow = true
-	piece("NewGrowth", Vector3.new(5, 5, 5), Vector3.new(2.4, 8, -1.3), color:Lerp(C.cream, 0.18), Enum.PartType.Ball)
+	piece("NewGrowth", Vector3.new(5, 5, 5), Vector3.new(2.4, 8, -1.3), color:Lerp(C.cream, 0.18), Enum.PartType.Ball):AddTag("MosaicBreeze")
 end
 
 function Decor.plant(parent, p, color)
 	G.part(parent, "LeafMound", Vector3.new(4, 1.4, 3), p + Vector3.new(0, 0.46, 0), C.grass:Lerp(C.mint, 0.55), false, Enum.PartType.Ball)
 	for i = -1, 1 do
 		local flower = p + Vector3.new(i * 1.15, 1.25 + (1 - math.abs(i)) * 0.25, i * 0.4)
-		G.part(parent, "Flower", Vector3.new(0.88, 0.55, 0.88), flower, color, false, Enum.PartType.Ball)
-		G.part(parent, "FlowerCenter", Vector3.new(0.32, 0.16, 0.32), flower + Vector3.new(0, 0.27, 0), C.gold, false, Enum.PartType.Ball)
+		local bloom = G.group(parent, "GardenBloom")
+		G.part(bloom, "Flower", Vector3.new(0.88, 0.55, 0.88), flower, color, false, Enum.PartType.Ball)
+		G.part(bloom, "FlowerCenter", Vector3.new(0.32, 0.16, 0.32), flower + Vector3.new(0, 0.27, 0), C.gold, false, Enum.PartType.Ball)
+		if i == 0 then bloom:AddTag("MosaicBreeze") end
 	end
 end
 
@@ -25,6 +27,13 @@ function Decor.bench(parent, frame, accent)
 		G.part(parent, name, size, frame * CFrame.new(x, y, z), color, true)
 	end
 	piece("BenchSeat", Vector3.new(6.8, 0.48, 2.1), 0, 1.45, 0, accent)
+	for _, x in ipairs({-1.75, 1.75}) do
+		local seat = Instance.new("Seat")
+		seat.Name, seat.Size = "GardenSeat", Vector3.new(2.2, 0.25, 1.8)
+		seat.CFrame = frame * CFrame.new(x, 1.78, 0)
+		seat.Anchored, seat.Transparency = true, 1
+		seat.Parent = parent
+	end
 	piece("BenchBack", Vector3.new(6.8, 1.5, 0.38), 0, 2.4, 1, accent)
 	for _, side in ipairs({-2.4, 2.4}) do
 		piece("BenchLeg", Vector3.new(0.48, 1.4, 1.5), side, 0.7, 0, C.wood)
@@ -100,6 +109,16 @@ function Decor.destination(parent, frame, style, accent, artwork)
 		piece("MinuteHand", Vector3.new(0.16, 1.55, 0.1), 0, 6, -0.38, C.ink)
 		piece("HourHand", Vector3.new(1.04, 0.16, 0.1), 0.47, 5.3, -0.38, C.ink)
 	elseif style == "battle" then
+		for _, side in ipairs({-1, 1}) do
+			local tint = if side < 0 then C.rose else C.blue
+			piece("PortalColumn", Vector3.new(1.8, 8, 2.1), side * 7, 4, 1, tint)
+			piece("PortalFoot", Vector3.new(2.8, 0.7, 3), side * 7, 0.4, 1, C.cream)
+			piece("PortalCap", Vector3.new(2.5, 0.8, 2.6), side * 7, 8.3, 1, C.gold)
+		end
+		piece("PortalLintel", Vector3.new(16, 1.5, 2.1), 0, 9, 1, C.lilac)
+		for i = -4, 4 do
+			piece("PortalMosaic", Vector3.new(1.05, 0.8, 0.2), i * 1.5, 9, -0.15, if i < 0 then C.rose elseif i > 0 then C.blue else C.gold)
+		end
 		for _, side in ipairs({-1, 1}) do
 			Decor.brush(parent, frame * CFrame.new(side * 2.4, 0, 0) * CFrame.Angles(0, 0, side * 0.48), 0.77, if side < 0 then accent else C.blue)
 		end

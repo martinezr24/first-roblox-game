@@ -57,13 +57,13 @@ function Catalog.refresh()
 			local ok, result = pcall(function() return validate(require(module), module.Name) end)
 			if not ok then
 				warn("Skipping invalid puzzle " .. module.Name .. ": " .. tostring(result))
-			elseif registry[result.collectionId].access == "Free" then
-				-- Only publish playable definitions until server-side grants are available.
+			elseif registry[result.collectionId].access == "Free" or (registry[result.collectionId].access == "Earnable" and registry[result.collectionId].unlockItem) then
+				result.unlockItem = registry[result.collectionId].unlockItem
 				byId[result.id] = result
 				table.insert(entries, {
 					id = result.id, collectionId = result.collectionId, name = result.name,
 					difficulty = result.difficulty, width = result.width, height = result.height,
-					competitiveEligible = result.competitiveEligible,
+					competitiveEligible = result.competitiveEligible, unlockItem = result.unlockItem,
 				})
 			end
 		end
@@ -100,7 +100,7 @@ function Catalog.list() return entries end
 function Catalog.get(id) return byId[id] end
 function Catalog.battleEligible(id)
 	local puzzle = byId[id]
-	return puzzle ~= nil and puzzle.competitiveEligible ~= false
+	return puzzle ~= nil and not puzzle.unlockItem and puzzle.competitiveEligible ~= false
 		and (puzzle.difficulty == "Easy" or puzzle.difficulty == "Medium")
 end
 return Catalog

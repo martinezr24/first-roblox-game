@@ -187,6 +187,36 @@ end)
 Island.battlePrompt.Triggered:Connect(function(player)
 	if canUsePrompt(player, Island.battlePrompt) and not showReturning(player) then matchmaking:open(player, "MosaicBattle") end
 end)
+local Boards = require(server.Infrastructure.Leaderboards)
+local rankRequests = {}
+Players.PlayerRemoving:Connect(function(player) rankRequests[player.UserId] = nil end)
+task.spawn(function()
+	while Island.boardText.Parent do
+		local lines = {"MOSAIC RECORDS"}
+		for _, entry in ipairs({{"Total","Puzzles completed"},{"Victories","Battle victories"}}) do
+			table.insert(lines, entry[2])
+			local rows = Boards.read(entry[1])
+			if rows and rows[1] then
+				local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, tonumber(rows[1].key))
+				table.insert(lines, (if ok then name else "Player") .. "  ·  " .. tostring(rows[1].value))
+			else
+				table.insert(lines, if rows then "No records yet" else "Records unavailable")
+			end
+		end
+		Island.boardText.Text = table.concat(lines,"\n")
+		task.wait(60)
+	end
+end)
+Island.rankPrompt.Triggered:Connect(function(player)
+	if canUsePrompt(player, Island.rankPrompt) and not launcher:get(player) and not localHost:get(player) and not soloMenus[player] then
+		event:FireClient(player, "ranks")
+	end
+end)
+Island.shopPrompt.Triggered:Connect(function(player)
+	if not canUsePrompt(player, Island.shopPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] or not matchmaking:canVisitMuseum(player) then return end
+	PlayerData.refresh(player)
+	event:FireClient(player, "shop")
+end)
 Island.museumPrompt.Triggered:Connect(function(player)
 	if not canUsePrompt(player, Island.museumPrompt) or launcher:get(player) or localHost:get(player) or soloMenus[player] then return end
 	if showReturning(player) then return end
@@ -242,6 +272,22 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 		return
 	end
 	local session = localHost:get(player)
+	if action == "rankRead" then
+		if session or launcher:get(player) or soloMenus[player] or not canUsePrompt(player, Island.rankPrompt) then return end
+		if os.clock() - (rankRequests[player.UserId] or -math.huge) < 2 then return end
+		local mode, puzzle = value:match("^T_([%w]+)_([%w]+)$")
+		if value ~= "Total" and value ~= "Victories" and not (puzzle and Catalog.get(puzzle) and (mode == "Solo" or mode == "ClassicDuo" or mode == "Battle")) then return end
+		rankRequests[player.UserId] = os.clock()
+		local rows = Boards.read(value)
+		if player.Parent == Players then event:FireClient(player,"rankRows",value,rows) end
+		return
+	end
+	if action == "shopBuy" or action == "shopEquip" or action == "shopUnequip" then
+		if not session and not launcher:get(player) and not soloMenus[player] and canUsePrompt(player, Island.shopPrompt) then
+			PlayerData.shop(player, value, action ~= "shopBuy", action == "shopUnequip")
+		end
+		return
+	end
 	if action == "sync" then
 		PlayerData.sync(player)
 		event:FireClient(player, "catalog", catalog)
@@ -273,7 +319,7 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 			soloMenus[player] = nil
 			event:FireClient(player, "state", lobbyState())
 			matchmaking:refresh()
-		elseif action == "soloStart" and type(value) == "string" and Catalog.get(value) then
+		elseif action == "soloStart" and type(value) == "string" and PlayerData.canPlay(player, value) then
 			Analytics.step(player, 5)
 			if launcher:start("Solo", { player }, value) then
 				if reserved then

@@ -39,3 +39,7 @@ Pricing hypotheses for later validation are 99 Robux for 8–12 puzzles, 149 for
 Keep the Rojo lobby and arena projects, configurable mode rules, independent sessions, shared painting engine, and local Studio multiplayer workflow. The server decides admission, puzzle access, completion, and time. Keep artwork data-driven and keep UI and effects lightweight. Preserve the reserved-server path for future cross-server play. Evaluate new features by the step they improve in the friend-to-canvas-to-museum loop.
 
 Ranked play, standalone Time Attack matchmaking, three- or four-player co-op, trading, pets, and large lobby expansions are deferred. Revisit these only through an explicit product decision. See the [roadmap and implementation audit](ROADMAP.md) for sequencing.
+
+## Progression expansion
+
+The December 2026 progression milestone adds Paint Drops through active puzzle play, collection completion and friendly Battle participation. Players may unlock additional artwork, decorative equipment and studio themes with earned Drops. Paint companions are cosmetic ornaments. The game retains its cooperative painting identity and equal competitive gameplay. See [economy design](ECONOMY.md) for alpha prices, award limits and permanent unlock behavior. Real Robux transactions require a later implementation milestone.
