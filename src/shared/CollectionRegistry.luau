@@ -18,6 +18,17 @@ local definitions = {
 		id = "dreamy_landscapes", name = "Dreamy Landscapes", order = 40, access = "Free",
 		description = "Explore quiet lakes, mountain skies, and sunset colors.",
 	},
+	{ id = "cozy_nature", name = "Cozy Nature", order = 60, access = "Free", description = "Wildflowers, woodland paths and little garden wonders." },
+	{ id = "under_the_sea", name = "Under the Sea", order = 70, access = "Free", description = "Discover brilliant creatures and treasures beneath the waves." },
+	{ id = "space_and_stars", name = "Space & Stars", order = 80, access = "Free", description = "Dream among moons, planets and distant galaxies." },
+	{ id = "fantasy", name = "Fantasy", order = 90, access = "Free", description = "Tiny worlds of imagination and magic." },
+	{ id = "cozy_living", name = "Cozy Living", order = 100, access = "Free", description = "Warm corners, favorite objects and everyday comforts." },
+	{ id = "seasonal", name = "Seasonal", order = 110, access = "Free", description = "Celebrate the colors of every season, all year long." },
+	{ id = "advanced_art", name = "Advanced Art", order = 120, access = "Free", description = "Intricate compositions for a long, relaxing painting session." },
+	-- Reserved future collections. Premium artwork remains unavailable while
+	-- there is no approved permanent-grant purchase integration.
+	{ id = "storybook_deluxe", name = "Storybook Atelier", order = 130, access = "Premium", description = "Illustrated scenes from imaginary storybooks." },
+	{ id = "starlight_deluxe", name = "Starlight Atelier", order = 140, access = "Premium", description = "Detailed celestial illustrations and magical night views." },
 }
 
 local accessTypes = { Free = true, Premium = true, Earnable = true }

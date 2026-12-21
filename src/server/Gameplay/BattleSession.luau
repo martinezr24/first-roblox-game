@@ -157,7 +157,8 @@ function Battle.new(config, origin, members, event)
 			seat.rematch = false
 			if (why == "painted" or why == "time") and not seat.left then
 				local state = teams[seat.team].board.state
-				seat.rewardEligible = PlayerData.battle(self, seat.player, puzzleId, finalTime, result == seat.team, state:isComplete(), seat.painted, state.total)
+				local teammate = teams[seat.team].seats[3-seat.slot]
+				seat.rewardEligible = PlayerData.battle(self, seat.player, puzzleId, finalTime, result == seat.team, state:isComplete(), seat.painted, state.total, teammate and teammate.player.UserId)
 			end
 		end
 		self:broadcast()

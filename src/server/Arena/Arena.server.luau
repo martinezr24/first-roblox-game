@@ -60,7 +60,8 @@ local notices, admitted, saveRetryGroup, returnAttempts = {}, {}, {}, {}
 local function sendStatus(player, message, buttonText)
 	local status = { phase = "arenaWait", seat = 0, sessionId = 0, roundId = 0, puzzleId = "",
 		mode = if config then config.mode elseif preview then previewMode else nil,
-		message = message, arenaButton = buttonText }
+		message = message, arenaButton = buttonText,
+		returnGarden = stage ~= nil and player.RespawnLocation == stage }
 	notices[player] = status
 	event:FireClient(player, "state", status)
 end

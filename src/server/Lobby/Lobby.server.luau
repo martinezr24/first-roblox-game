@@ -213,6 +213,7 @@ local function canReadRanks(player)
 end
 local function openRanks(player)
 	if canReadRanks(player) then
+		PlayerData.refresh(player)
 		event:FireClient(player, "ranks")
 	end
 end
@@ -287,11 +288,21 @@ event.OnServerEvent:Connect(function(player, action, value, clientSessionId)
 	if action == "rankRead" then
 		if not canReadRanks(player) then return end
 		if os.clock() - (rankRequests[player.UserId] or -math.huge) < 2 then return end
-		local mode, puzzle = value:match("^T_([%w]+)_([%w]+)$")
-		if value ~= "Total" and value ~= "Victories" and not (puzzle and Catalog.get(puzzle) and (mode == "Solo" or mode == "ClassicDuo" or mode == "Battle")) then return end
-		rankRequests[player.UserId] = os.clock()
-		local rows = Boards.read(value)
-		if player.Parent == Players then event:FireClient(player,"rankRows",value,rows) end
+		local mode, puzzle = value:match("^T_([%w]+)_([%w_]+)$")
+		local global = value == "Total" or value == "Unique" or value == "Victories"
+		if not global and not (puzzle and Catalog.get(puzzle) and (mode == "Solo" or mode == "ClassicDuo" or (mode == "Battle" and Catalog.battleEligible(puzzle)))) then return end
+		local requestedAt = os.clock()
+		rankRequests[player.UserId] = requestedAt
+		local score = if global then PlayerData.rankScore(player, value) else nil
+		local rows, own = Boards.read(value, if global then player.UserId else nil, score)
+		if player.Parent ~= Players or not canReadRanks(player) then return end
+		event:FireClient(player,"rankRows",value,rows,own)
+		if rows and (mode == "ClassicDuo" or mode == "Battle") and rankRequests[player.UserId] == requestedAt then
+			local partners = PlayerData.rankPartners(rows, mode, puzzle)
+			if player.Parent == Players and canReadRanks(player) and rankRequests[player.UserId] == requestedAt and next(partners) then
+				event:FireClient(player,"rankPartners",value,partners)
+			end
+		end
 		return
 	end
 	if action == "shopBuy" or action == "shopEquip" or action == "shopUnequip" then

@@ -6,6 +6,7 @@ local Debris = game:GetService("Debris")
 local PuzzleGallery = require(script.Parent:WaitForChild("PuzzleGallery"))
 local Art = require(script.Parent:WaitForChild("ArtworkUI"))
 local shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local LobbyLayout = require(shared:WaitForChild("ResponsiveLobby"))
 local Catalog = require(shared:WaitForChild("PuzzleCatalog"))
 local AudioConfig = require(shared:WaitForChild("AudioConfig"))
 local HUD = {}
@@ -260,10 +261,19 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 				Size = UDim2.fromOffset(6, if winningTeam then 12 else 6), Rotation = 45,
 				BackgroundColor3 = colors[(i - 1) % #colors + 1], BorderSizePixel = 0, ZIndex = 4,
 			}, confetti)
+			local lantern= victory and victory.visual=="lanterns"
+			if lantern then
+				piece.Position=UDim2.fromScale(x,.90)
+				piece.Size=UDim2.fromOffset(13,17)
+				piece.Rotation=0
+				piece.BackgroundColor3=if i%2==0 then victory.tint else victory.accent
+				round(piece,6)
+				make("UIGradient",{Color=ColorSequence.new(Theme.goldLight,piece.BackgroundColor3),Rotation=90},piece)
+			end
 			local duration = if winningTeam then 1.25 else 1.85
 			local delayTime = (i - 1) * 0.065
 			TweenService:Create(piece, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, delayTime), {
-				Position = UDim2.fromScale(x - side * 0.04, 0.88), Rotation = side * 165, BackgroundTransparency = 1,
+				Position = UDim2.fromScale(x - side * 0.04, if lantern then .10 else .88), Rotation = if lantern then side*12 else side * 165, BackgroundTransparency = 1,
 			}):Play()
 			Debris:AddItem(piece, duration + delayTime + 0.1)
 		end
@@ -294,12 +304,16 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 	settings.Name="Settings"
 	Theme.icon(settings,"Settings",UDim2.fromOffset(11,11),UDim2.fromOffset(22,22),Theme.purple)
 	settings.Visible = false
-	local shortcuts = make("Frame",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-78),Size=UDim2.fromOffset(340,58),BackgroundTransparency=1,Visible=false},gui)
+	local shortcuts = make("Frame",{Name="LobbyShortcuts",AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-78),Size=UDim2.fromOffset(340,58),BackgroundTransparency=1,Visible=false},gui)
+	local shortcutItems={}
 	for index, entry in ipairs({{"Shop","openShop"},{"Collection","openMuseum"},{"Friends","quickFriends"},{"Records","openRanks"}}) do
 		local control=button(shortcuts,entry[1],UDim2.new((index-1)/4,3,0,0),UDim2.new(.25,-6,1,0))
 		control.BackgroundColor3,control.TextSize,control.TextYAlignment=Theme.cream,12,Enum.TextYAlignment.Bottom
-		make("UIPadding",{PaddingBottom=UDim.new(0,6)},control)
-		Theme.icon(control,entry[1],UDim2.new(.5,-12,0,6),UDim2.fromOffset(24,24),Theme.purple)
+		control.TextScaled=true
+		local padding=make("UIPadding",{PaddingBottom=UDim.new(0,6)},control)
+		local limit=make("UITextSizeConstraint",{MinTextSize=9,MaxTextSize=12},control)
+		local icon=Theme.icon(control,entry[1],UDim2.new(.5,-12,0,6),UDim2.fromOffset(24,24),Theme.purple)
+		table.insert(shortcutItems,{control=control,padding=padding,limit=limit,icon=icon})
 		control.Activated:Connect(function() onAction(entry[2]) end)
 	end
 	local actualBalance, animating, pendingReward = nil, false, nil
@@ -441,9 +455,20 @@ function HUD.mount(playerGui, catalog, onAction, onSettings, onCountdownTick, on
 		if not wallet.Visible then rewardToast.Visible=false end
 		tryReward()
 		settings.Visible, shortcuts.Visible = lobby and not overlayOpen, lobby and not overlayOpen
-		shortcuts.Size=UDim2.fromOffset(math.min(340,math.max(228,gui.AbsoluteSize.X-24)),58)
-		shortcuts.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -155 else -78)
 		if lobby then
+			local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+			local profile=LobbyLayout.profile(w,h,UserInputService.TouchEnabled)
+			local controls=if profile=="desktop" then nil else LobbyLayout.touchBounds(playerGui,w,h,false)
+			local dock=LobbyLayout.navigation(w,h,profile,controls)
+			shortcuts.Size=UDim2.fromOffset(dock.navWidth,dock.navHeight)
+			shortcuts.Position=UDim2.new(.5,0,1,-dock.navBottom)
+			for _,item in ipairs(shortcutItems) do
+				item.limit.MaxTextSize=dock.textSize
+				item.control.TextSize=dock.textSize
+				item.padding.PaddingBottom=UDim.new(0,dock.paddingBottom)
+				item.icon.Position=UDim2.new(.5,-dock.iconSize/2,0,dock.iconTop)
+				item.icon.Size=UDim2.fromOffset(dock.iconSize,dock.iconSize)
+			end
 			musicButton.Visible,soundButton.Visible,effectsButton.Visible=true,true,true
 			panel.Visible = false
 			drawer.Visible = museumAudioOpen or (optionsOpen and not overlayOpen)

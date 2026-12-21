@@ -17,9 +17,11 @@ local hud, pendingState, progress, mountingHud
 local museum, museumCatalog, shop, ranks
 local menuOpen = false
 local matchmaking
+local setWorldLabels = require(script.Parent.Modules:WaitForChild("WorldLabels")).new(player:WaitForChild("PlayerGui"))
 local function syncOverlay()
 	local external = museum ~= nil or shop ~= nil or ranks ~= nil
 	if matchmaking and matchmaking.setExternalOverlay then matchmaking:setExternalOverlay(external) end
+	setWorldLabels(not (menuOpen or external))
 	if hud then hud:setOverlayOpen(menuOpen or external) end
 end
 matchmaking = MatchmakingMenu.mount(player:WaitForChild("PlayerGui"), function(action, value)
@@ -253,7 +255,17 @@ local function applyState(data)
 			effects:clear()
 		end
 		if data.phase == "choose" or data.phase == "lobby" or data.phase == "arenaWait" or data.phase == "soloMenu" then
-			if data.phase ~= "choose" then arenaAtmosphere:setArena(nil) end
+			if data.phase=="arenaWait" and data.returnGarden then
+				local garden=workspace:FindFirstChild("ArrivalGarden")
+				if garden then arenaAtmosphere:setArena(garden) else
+					task.spawn(function()
+						local landing=workspace:WaitForChild("ArrivalGarden",3)
+						if landing and currentState and currentState.phase=="arenaWait" and currentState.returnGarden then
+							arenaAtmosphere:setArena(landing)
+						end
+					end)
+				end
+			elseif data.phase ~= "choose" then arenaAtmosphere:setArena(nil) end
 			revealId += 1
 			hud:setReveal(false)
 			restoreCamera()
@@ -317,12 +329,14 @@ event.OnClientEvent:Connect(function(kind, data, row, column, lastColumn, cosmet
 		if hud then hud:setProgress(data) end
 		if museum then museum:setProgress(data) end
 		if shop then shop:setProgress(data) end
+		if ranks then ranks:setProgress(data) end
 	elseif kind == "ranks" and hud and currentState and currentState.phase == "lobby" and not ranks then
 		closeMuseum()
 		closeShop()
-		ranks = require(script.Parent.Modules.MosaicRanks).open(player.PlayerGui, closeShop, function(key) event:FireServer("rankRead",key) end)
+		ranks = require(script.Parent.Modules.MosaicRanks).open(player.PlayerGui, closeShop, function(key) event:FireServer("rankRead",key) end, progress)
 		syncOverlay()
-	elseif kind == "rankRows" and ranks then ranks:rows(data,row)
+	elseif kind == "rankRows" and ranks then ranks:rows(data,row,column)
+	elseif kind == "rankPartners" and ranks then ranks:partners(data,row)
 	elseif kind == "shop" and hud and currentState and currentState.phase == "lobby" and not shop then
 		closeMuseum()
 		closeShop()

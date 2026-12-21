@@ -45,8 +45,10 @@ function Geometry.sign(parent, name, position, title, detail, accent, distance)
 	local anchor = Geometry.part(parent, name, Vector3.one, position, accent)
 	anchor.Transparency = 1
 	local gui = Instance.new("BillboardGui")
+	gui.Name = "MosaicWorldLabel"
 	gui.Size = UDim2.fromOffset(182, 55)
 	gui.MaxDistance = distance or 42
+	gui:SetAttribute("MosaicLabelDistance",gui.MaxDistance)
 	gui.AlwaysOnTop = true
 	gui.Parent = anchor
 	local card = Instance.new("Frame")
@@ -54,12 +56,14 @@ function Geometry.sign(parent, name, position, title, detail, accent, distance)
 	card.BackgroundColor3 = accent
 	card.Parent = gui
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
+	corner.CornerRadius = UDim.new(12/55, 0)
 	corner.Parent = card
 	local function line(value, y, height, size, font)
 		local label = Instance.new("TextLabel")
-		label.Position = UDim2.fromOffset(5, y)
-		label.Size = UDim2.new(1, -10, 0, height)
+		-- Relative layout keeps both lines inside the smaller client-sized
+		-- mobile billboard while retaining the desktop proportions.
+		label.Position = UDim2.fromScale(5/182, y/55)
+		label.Size = UDim2.fromScale(172/182, height/55)
 		label.BackgroundTransparency = 1
 		label.TextColor3 = Geometry.colors.ink
 		label.Font = font
@@ -72,7 +76,9 @@ function Geometry.sign(parent, name, position, title, detail, accent, distance)
 		return label
 	end
 	line(title, 3, 23, 15, Enum.Font.GothamBold)
-	return line(detail, 26, 24, 13, Enum.Font.GothamMedium)
+	local detailLabel=line(detail, 26, 24, 13, Enum.Font.GothamMedium)
+	gui:AddTag("MosaicWorldLabel")
+	return detailLabel
 end
 
 function Geometry.path(parent, start, finish, width, colors)

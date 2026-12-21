@@ -26,6 +26,18 @@ function Cosmetics.new()
 			trail.Color,trail.Lifetime = ColorSequence.new(item.tint),.36
 			trail.Transparency = NumberSequence.new(.35,1)
 			trail.LightEmission,trail.MinLength,trail.Parent = .1,.15,root
+			if item.visual=="twinRibbon" then
+				trail.Color,trail.Lifetime=ColorSequence.new(item.tint,item.accent),.50
+				trail.WidthScale=NumberSequence.new(.68,0)
+				local a,b=remember(Instance.new("Attachment")),remember(Instance.new("Attachment"))
+				a.Position,a.Parent=Vector3.new(.45,-.25,.65),root
+				b.Position,b.Parent=Vector3.new(.45,-.65,.65),root
+				local second=remember(Instance.new("Trail"))
+				second.Attachment0,second.Attachment1=a,b
+				second.Color,second.Lifetime=ColorSequence.new(item.accent,item.tint),.36
+				second.WidthScale,second.Transparency=NumberSequence.new(1,0),NumberSequence.new(.25,1)
+				second.MinLength,second.Parent=.15,root
+			end
 		end
 		local function ornament(size, offset, tint, shape)
 			local part = remember(Instance.new("Part"))
@@ -35,20 +47,34 @@ function Cosmetics.new()
 			local weld = Instance.new("WeldConstraint")
 			weld.Part0,weld.Part1,weld.Parent = root,part,part
 		end
+		local function model(item,base)
+			for _,piece in ipairs(item.model) do
+				ornament(Vector3.new(table.unpack(piece.size)),base*CFrame.new(table.unpack(piece.offset))*CFrame.Angles(0,0,piece.angle or 0),
+					if type(piece.color)=="string" then item[piece.color] else piece.color,Enum.PartType[piece.shape or "Block"])
+			end
+		end
 		local brush = Shop.get(player:GetAttribute("MosaicBrushskins"))
 		if brush then
 			local base = CFrame.new(1.12,.15,.65) * CFrame.Angles(0,0,-.42)
-			ornament(Vector3.new(.16,1.15,.16),base,brush.tint,Enum.PartType.Block)
-			ornament(Vector3.new(.4,.42,.23),base*CFrame.new(0,.73,0),Color3.fromRGB(248,219,164),Enum.PartType.Block)
-			ornament(Vector3.new(.38,.35,.21),base*CFrame.new(0,.97,0),brush.tint,Enum.PartType.Ball)
+			if brush.model then
+				model(brush,base)
+			else
+				ornament(Vector3.new(.16,1.15,.16),base,brush.tint,Enum.PartType.Block)
+				ornament(Vector3.new(.4,.42,.23),base*CFrame.new(0,.73,0),Color3.fromRGB(248,219,164),Enum.PartType.Block)
+				ornament(Vector3.new(.38,.35,.21),base*CFrame.new(0,.97,0),brush.tint,Enum.PartType.Ball)
+			end
 		end
 		local companion = Shop.get(player:GetAttribute("MosaicCompanions"))
 		if companion then
 			local base = CFrame.new(2.1,1.3,.8)
-			ornament(Vector3.new(.8,.85,.66),base,companion.tint,Enum.PartType.Ball)
-			ornament(Vector3.new(.4,.35,.3),base*CFrame.new(0,.5,0),Color3.fromRGB(255,225,164),Enum.PartType.Ball)
-			for _,side in ipairs({-1,1}) do
-				ornament(Vector3.new(.1,.14,.08),base*CFrame.new(side*.15,.05,-.31),Color3.fromRGB(61,52,66),Enum.PartType.Ball)
+			if companion.model then
+				model(companion,base)
+			else
+				ornament(Vector3.new(.8,.85,.66),base,companion.tint,Enum.PartType.Ball)
+				ornament(Vector3.new(.4,.35,.3),base*CFrame.new(0,.5,0),Color3.fromRGB(255,225,164),Enum.PartType.Ball)
+				for _,side in ipairs({-1,1}) do
+					ornament(Vector3.new(.1,.14,.08),base*CFrame.new(side*.15,.05,-.31),Color3.fromRGB(61,52,66),Enum.PartType.Ball)
+				end
 			end
 		end
 	end

@@ -19,8 +19,8 @@ local function validate(puzzle, id)
 	assert(type(puzzle.name) == "string" and #puzzle.name > 0 and #puzzle.name <= 60, "name must be 1–60 characters")
 	assert(puzzle.difficulty == "Easy" or puzzle.difficulty == "Medium" or puzzle.difficulty == "Hard", "invalid difficulty")
 	local width, height = puzzle.width or puzzle.size, puzzle.height or puzzle.size
-	assert(type(width) == "number" and width % 1 == 0 and width >= 4 and width <= 32, "width must be an integer from 4 to 32")
-	assert(type(height) == "number" and height % 1 == 0 and height >= 4 and height <= 32, "height must be an integer from 4 to 32")
+	assert(type(width) == "number" and width % 1 == 0 and width >= 4 and width <= 40, "width must be an integer from 4 to 40")
+	assert(type(height) == "number" and height % 1 == 0 and height >= 4 and height <= 40, "height must be an integer from 4 to 40")
 	assert(typeof(puzzle.background) == "Color3", "background must be a Color3")
 	assert(distinctBackground(puzzle.background, BLANK_COLOR), "background blends with the unpainted tile color")
 	assert(type(puzzle.colors) == "table" and #puzzle.colors >= 2 and #puzzle.colors <= 8, "use 2–8 colors")
@@ -101,6 +101,7 @@ function Catalog.get(id) return byId[id] end
 function Catalog.battleEligible(id)
 	local puzzle = byId[id]
 	return puzzle ~= nil and not puzzle.unlockItem and puzzle.competitiveEligible ~= false
+		and math.max(puzzle.width, puzzle.height) <= 32
 		and (puzzle.difficulty == "Easy" or puzzle.difficulty == "Medium")
 end
 return Catalog

@@ -47,6 +47,44 @@ local function save(key, batch)
 	return updated
 end
 
+function PlayerData.rankScore(player, key)
+	local state = states[player.UserId]
+	return Profile.rankScore(state and state.profile, key)
+end
+
+-- Read teammate details only for the ten entries in an opened cooperative
+-- board. Reuse loaded profiles and a bounded short-lived offline cache.
+local rankProfiles, rankProfileCount = {}, 0
+local function rankProfile(userId)
+	local state = states[userId]
+	if state and state.profile then return state.profile end
+	local cached = rankProfiles[userId]
+	if cached and os.clock() - cached.at < 120 then return cached.profile end
+	if not mock and game:GetService("DataStoreService"):GetRequestBudgetForRequestType(Enum.DataStoreRequestType.StandardRead) <= 10 then return nil end
+	local ok, profile = pcall(function()
+		local key = "user_" .. userId
+		return Profile.read(if mock then memory[key] else dataStore():GetAsync(key))
+	end)
+	if not ok then return nil end
+	if rankProfileCount >= 128 then table.clear(rankProfiles) rankProfileCount = 0 end
+	if not rankProfiles[userId] then rankProfileCount += 1 end
+	rankProfiles[userId] = { at = os.clock(), profile = profile }
+	return profile
+end
+
+function PlayerData.rankPartners(rows, mode, puzzleId)
+	local partners = {}
+	for _, row in ipairs(rows) do
+		local userId = tonumber(row.key)
+		local profile = userId and rankProfile(userId)
+		if profile then
+			local partner = Profile.recordPartner(profile, mode, puzzleId, row.value)
+			if partner and partner ~= userId then partners[tostring(row.key)] = { userId = partner, value = row.value } end
+		end
+	end
+	return partners
+end
+
 function PlayerData.pending(player)
 	local state = states[player.UserId]
 	if state then
@@ -98,6 +136,7 @@ local function publish(state)
 				bestSeconds = record.bestSeconds,
 				firstCompletedAt = record.firstCompletedAt,
 				count = record.count,
+				bestPartners = record.bestPartners,
 			}
 		end
 	end
@@ -343,12 +382,12 @@ local function reward(puzzleId)
 	return math.floor(puzzle.width * puzzle.height / 24) + ({Easy = 12, Medium = 20, Hard = 30})[puzzle.difficulty]
 end
 
-function PlayerData.battle(session, player, puzzleId, seconds, won, finished, tiles, total)
+function PlayerData.battle(session, player, puzzleId, seconds, won, finished, tiles, total, partnerId)
 	local state = states[player.UserId]
 	if closing or not state or state.player ~= player or tiles < math.max(3, math.ceil(total * 0.08)) or seconds < 10 then return end
 	local token = session.id .. ":" .. session.roundId
 	table.insert(state.pending, {battle = true, sessionId = session.id, roundId = session.roundId, token = token, timestamp = os.time(), puzzleId = puzzleId, seconds = seconds,
-		won = won, finished = finished, reward = math.floor(reward(puzzleId) * (if won then 1 else 0.5))})
+		won = won, finished = finished, partnerId = partnerId, reward = math.floor(reward(puzzleId) * (if won then 1 else 0.5))})
 	schedule(state)
 	publish(state)
 	return true

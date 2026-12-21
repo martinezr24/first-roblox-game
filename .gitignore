@@ -6,3 +6,4 @@ sourcemap.json
 *.rbxlx
 
 __pycache__/
+.content-venv/

@@ -1,0 +1,152 @@
+[
+  {
+    "id": "SnowdropPenguin",
+    "name": "Snowdrop Penguin",
+    "collectionId": "cute_animals",
+    "source": "source/SnowdropPenguin.png",
+    "size": 12,
+    "colorNames": {
+      "#354154": "Ink",
+      "#4D6476": "Slate",
+      "#FFF3D5": "Snow",
+      "#F6BB63": "Saffron",
+      "#D96B94": "Berry",
+      "#F4A8B9": "Rose"
+    }
+  },
+  {
+    "id": "LemonTart",
+    "name": "Lemon Tart",
+    "collectionId": "sweet_treats",
+    "source": "source/LemonTart.png",
+    "size": 20,
+    "colorNames": {
+      "#684B61": "Plum",
+      "#C78B51": "Crust",
+      "#F1B86A": "Pastry",
+      "#FBE18B": "Custard",
+      "#FFF2CB": "Cream",
+      "#54966A": "Mint",
+      "#91BD73": "Leaf",
+      "#E4AC3E": "Lemon"
+    }
+  },
+  {
+    "id": "WildflowerCan",
+    "name": "Wildflower Can",
+    "collectionId": "cozy_nature",
+    "source": "source/WildflowerCan.png",
+    "size": 20,
+    "colorNames": {
+      "#386F68": "Pine",
+      "#6FB5A0": "Jade",
+      "#FFF3CB": "Cream",
+      "#EBC063": "Gold",
+      "#E891AD": "Pink",
+      "#B95C8B": "Rose",
+      "#79B957": "Leaf"
+    }
+  },
+  {
+    "id": "CoralSeahorse",
+    "name": "Coral Seahorse",
+    "collectionId": "under_the_sea",
+    "source": "source/CoralSeahorse.png",
+    "size": 28,
+    "colorNames": {
+      "#294657": "Ink",
+      "#EC9D85": "Coral",
+      "#F6CAA2": "Peach",
+      "#C36A68": "Rust",
+      "#FFF0CD": "Cream",
+      "#72BC9A": "Kelp",
+      "#EDD077": "Gold",
+      "#B5E5CF": "Foam"
+    }
+  },
+  {
+    "id": "MoonMail",
+    "name": "Moon Mail",
+    "collectionId": "space_and_stars",
+    "source": "source/MoonMail.png",
+    "size": 20,
+    "colorNames": {
+      "#252E43": "Ink",
+      "#FFF0CE": "Cream",
+      "#F4C86D": "Gold",
+      "#E98B91": "Coral",
+      "#B95679": "Rose",
+      "#82C6D8": "Sky",
+      "#448CAB": "Teal",
+      "#B6AED8": "Lavender"
+    }
+  },
+  {
+    "id": "MushroomPost",
+    "name": "Mushroom Post",
+    "collectionId": "fantasy",
+    "source": "source/MushroomPost.png",
+    "size": 28,
+    "colorNames": {
+      "#67485D": "Ink",
+      "#D8728F": "Rose",
+      "#F5A18D": "Coral",
+      "#FFF1CC": "Cream",
+      "#B67B58": "Wood",
+      "#EFC16B": "Gold",
+      "#65A572": "Leaf",
+      "#A8C778": "Grass"
+    }
+  },
+  {
+    "id": "RainyDayTea",
+    "name": "Rainy Day Tea",
+    "collectionId": "cozy_living",
+    "source": "source/RainyDayTea.png",
+    "size": 20,
+    "colorNames": {
+      "#584B61": "Ink",
+      "#FFF2D1": "Cream",
+      "#81C3AA": "Mint",
+      "#4E908B": "Teal",
+      "#D77E96": "Rose",
+      "#EDB66C": "Gold",
+      "#F3B5C4": "Pink",
+      "#D7E5D4": "Steam"
+    }
+  },
+  {
+    "id": "AutumnLantern",
+    "name": "Autumn Lantern",
+    "collectionId": "seasonal",
+    "source": "source/AutumnLantern.png",
+    "size": 28,
+    "colorNames": {
+      "#4E4053": "Ink",
+      "#B76052": "Rust",
+      "#E99B56": "Pumpkin",
+      "#F4C96C": "Gold",
+      "#FFF0C6": "Cream",
+      "#71956D": "Leaf",
+      "#D88993": "Rose",
+      "#996A58": "Wood"
+    }
+  },
+  {
+    "id": "SunlitAtelier",
+    "name": "Sunlit Atelier",
+    "collectionId": "advanced_art",
+    "source": "source/SunlitAtelier.png",
+    "size": 40,
+    "colorNames": {
+      "#51495D": "Ink",
+      "#FFF1CD": "Cream",
+      "#EAC37C": "Gold",
+      "#D88C96": "Rose",
+      "#B76C60": "Terracotta",
+      "#59896B": "Fern",
+      "#9DBD78": "Leaf",
+      "#6CB8B5": "Water"
+    }
+  }
+]

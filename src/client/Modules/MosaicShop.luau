@@ -49,7 +49,52 @@ local function illustrate(swatch,item)
 		local picture=shape(frame,.5,.5,.68,.68,Theme.paper,3)
 		Art.thumbnail(picture,Catalog.get("CozyCat"))
 		for _,x in ipairs({.1,.9}) do
-			for _,y in ipairs({.1,.9}) do shape(frame,x,y,.10,.10,Theme.goldLight,8,45) end
+			for _,y in ipairs({.1,.9}) do
+				if item.visual=="blossomFrame" then
+					for i=0,3 do
+						local angle=i*math.pi/2
+						shape(frame,x+math.cos(angle)*.033,y+math.sin(angle)*.033,.075,.075,item.accent,18)
+					end
+					shape(frame,x,y,.055,.055,Theme.gold,18)
+				else shape(frame,x,y,.10,.10,Theme.goldLight,8,45) end
+			end
+		end
+	elseif item.visual=="cometBrush" then
+		shape(swatch,.43,.62,.14,.56,tint,10,38)
+		shape(swatch,.62,.38,.20,.20,item.accent,20)
+		shape(swatch,.72,.25,.16,.36,item.accent,5,45)
+		shape(swatch,.72,.25,.16,.36,item.accent,5,-45)
+		shape(swatch,.72,.25,.13,.13,tint,18)
+	elseif item.visual=="cloudBunny" then
+		shape(swatch,.50,.67,.70,.43,tint,40)
+		shape(swatch,.50,.49,.52,.42,tint,40)
+		for _,side in ipairs({-1,1}) do
+			shape(swatch,.50+side*.15,.23,.18,.39,tint,32,side*10)
+			shape(swatch,.50+side*.15,.23,.075,.23,item.accent,18,side*10)
+			shape(swatch,.50+side*.105,.48,.07,.10,Theme.ink,15)
+		end
+		shape(swatch,.5,.56,.09,.055,item.accent,8)
+		shape(swatch,.5,.72,.14,.14,Theme.gold,4,45)
+	elseif item.visual=="bubbles" then
+		for i,point in ipairs({{.24,.64,.20},{.55,.70,.29},{.73,.42,.24},{.39,.32,.35},{.22,.17,.13}}) do
+			local bubble=shape(swatch,point[1],point[2],point[3],point[3],tint,100)
+			make("UIStroke",{Thickness=2,Color=item.accent,Transparency=.15},bubble)
+			make("UIGradient",{Color=ColorSequence.new(item.accent,tint),Rotation=55},bubble)
+			shape(bubble,.28,.27,.17,.17,Theme.paper,20)
+		end
+	elseif item.visual=="twinRibbon" then
+		for i=1,15 do
+			local angle=i*.40
+			local x,y=.46+math.cos(angle)*.29,.13+i*.046
+			shape(swatch,x+.11,y+.065,.25,.065,item.accent,12,-math.deg(angle)).BackgroundTransparency=i*.025
+			shape(swatch,x,y,.27,.10,tint:Lerp(item.accent,i/15),12,-math.deg(angle)).BackgroundTransparency=i*.022
+		end
+	elseif item.visual=="lanterns" then
+		for i,point in ipairs({{.28,.64,.27},{.64,.40,.34},{.32,.20,.18}}) do
+			local lantern=shape(swatch,point[1],point[2],point[3],point[3]*1.25,if i%2==0 then item.tint else item.accent,24)
+			make("UIGradient",{Color=ColorSequence.new(Theme.goldLight,if i%2==0 then item.tint else item.accent),Rotation=90},lantern)
+			shape(lantern,.5,.10,.55,.07,Theme.gold,4)
+			shape(lantern,.5,.90,.55,.07,Theme.gold,4)
 		end
 	elseif item.category=="Brush skins" then
 		local handle=shape(swatch,.43,.62,.15,.58,deep,12,38)
@@ -258,7 +303,7 @@ function Shop.open(parent,progress,close,action,reduced)
 			detailFill.Size=UDim2.fromScale(fraction,1)
 			local saving=progress and progress.status=="saving"
 			local available=economy and not saving and (if owned then not selected.collectionId else missing==0)
-			detailAction.Text=if saving then "Saving…" elseif equipped then "Unequip" elseif owned then (if selected.collectionId then "Unlocked" else "Equip") elseif missing==0 then "Unlock" else "Not enough Drops"
+			detailAction.Text=if saving then "Saving…" elseif equipped then "Unequip" elseif owned then (if selected.collectionId then "Unlocked" else "Equip") elseif missing==0 then (if selected.collectionId then "Unlock" else "Unlock & equip") else "Not enough Drops"
 			detailAction.BackgroundColor3=if available then Theme.purple else Theme.lavender
 			detailAction.TextColor3=if available then Theme.paper else Theme.muted
 			detailAction.AutoButtonColor=available==true

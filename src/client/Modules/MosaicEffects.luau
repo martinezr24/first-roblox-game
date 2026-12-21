@@ -238,6 +238,7 @@ function Effects.new(soundGroup)
 		local item = Shop.get(cosmetic)
 		local petal=item~=nil and cosmetic=="petal_effect"
 		local glass=item~=nil and cosmetic=="mint_effect"
+		local bubble=item~=nil and item.visual=="bubbles"
 		if petal then
 			particles.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.34),NumberSequenceKeypoint.new(.55,.26),NumberSequenceKeypoint.new(1,0)})
 			particles.Speed,particles.Lifetime=NumberRange.new(1,2),NumberRange.new(.4,.6)
@@ -249,15 +250,16 @@ function Effects.new(soundGroup)
 		end
 		particles.Color = ColorSequence.new(ink, if item and item.category == "Painting effects" then item.tint else ink:Lerp(Color3.new(1, 1, 1), 0.4))
 		particles:Emit(if battle then 3 elseif petal then 6 else 5)
-		if (petal or glass) and not battle then
+		if (petal or glass or bubble) and not battle then
 			for index=1,2 do
 				local side=if index==1 then -1 else 1
 				local fleck=Instance.new("Part")
 				fleck.Name,fleck.Anchored="CosmeticFleck",true
 				fleck.CanCollide,fleck.CanQuery,fleck.CanTouch,fleck.CastShadow=false,false,false,false
-				fleck.Color=if petal then ink:Lerp(item.tint,.65) else item.tint
-				fleck.Shape=if petal then Enum.PartType.Ball else Enum.PartType.Block
-				fleck.Size=if petal then Vector3.new(.22,.07,.34) else Vector3.new(.14,.28,.14)
+				fleck.Color=if petal then ink:Lerp(item.tint,.65) elseif bubble then item.tint:Lerp(item.accent,index*.25) else item.tint
+				fleck.Shape=if petal or bubble then Enum.PartType.Ball else Enum.PartType.Block
+				fleck.Size=if petal then Vector3.new(.22,.07,.34) elseif bubble then Vector3.new(.30,.30,.30) else Vector3.new(.14,.28,.14)
+				if bubble then fleck.Transparency=.38 end
 				fleck.CFrame=base*CFrame.new(side*.14,.08,0)*CFrame.Angles(.2,0,side*.5)
 				fleck.Parent=visuals
 				TweenService:Create(fleck,TweenInfo.new(.48,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{

@@ -5,6 +5,7 @@ local SocialService = game:GetService("SocialService")
 local player = game:GetService("Players").LocalPlayer
 local Menu = {}
 local Modes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ModeConfig"))
+local LobbyLayout = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ResponsiveLobby"))
 local INK = Theme.ink
 local PAPER = Theme.cream
 local MINT = Theme.mintLight
@@ -91,9 +92,12 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 	}, panel)
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, roster)
 	local chip = button(gui, "Play", UDim2.new(0.5, 0, 1, -16), UDim2.fromOffset(186, 52), MINT)
+	chip.Name="LobbyPlay"
 	chip.AnchorPoint = Vector2.new(0.5, 1)
 	chip.BackgroundColor3,chip.TextColor3,chip.Font=Theme.purple,Theme.paper,Theme.title
 	local playIcon=Theme.icon(chip,"Play",UDim2.new(0,16,.5,-12),UDim2.fromOffset(24,24),Theme.paper)
+	chip.TextScaled=true
+	local chipTextLimit=make("UITextSizeConstraint",{MinTextSize=11,MaxTextSize=20},chip)
 	chip.Visible = false
 	local toast = label(gui, "", UDim2.new(0.5, 0, 0.88, 0), UDim2.new(0.82, 0, 0, 44), 14, true)
 	toast.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -170,12 +174,27 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		detail.Text = if battle then string.format("%d/4 players · %s%s", state.queuedPlayers or 1, if state.withFriend then "Queued together · " else "", duration)
 			elseif state.withFriend then "Queued together · " .. duration else "Finding a partner in this server · " .. duration
 	end
+	local function fitChip()
+		local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+		local profile=LobbyLayout.profile(w,h,UserInputService.TouchEnabled)
+		local controls=if profile=="desktop" then nil else LobbyLayout.touchBounds(playerGui,w,h,false)
+		local dock=LobbyLayout.navigation(w,h,profile,controls)
+		chip.Size=UDim2.fromOffset(dock.playWidth,dock.playHeight)
+		chip.Position=UDim2.new(.5,0,1,-dock.playBottom)
+		local busy=state.joinedAt or state.invite or state.partner or state.restoring
+		chip.TextSize=if busy then dock.busyTextSize else dock.playTextSize
+		chipTextLimit.MaxTextSize=chip.TextSize
+		playIcon.Visible=not busy
+		playIcon.Size=UDim2.fromOffset(dock.iconSize,dock.iconSize)
+		playIcon.Position=UDim2.new(0,if profile=="desktop" then 16 else 12,.5,-dock.iconSize/2)
+	end
 	local function fitPanel()
 		local emptyRoster = friends and not state.joinedAt and not state.partner and not state.invite and #(state.roster or {}) == 0
 		local height = if state.partyMembers then 280 elseif state.restoring or emptyRoster then 170 elseif friends then 260 elseif gui.AbsoluteSize.Y < 500 then 224 else 280
 		panel.Size = UDim2.new(0.92, 0, 0, if gui.AbsoluteSize.Y > 0 then math.min(height, gui.AbsoluteSize.Y - 8) else height)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitChip)
 	local function layout()
 		local compact = panel.AbsoluteSize.Y < 268
 		if state.partyMembers then
@@ -222,12 +241,8 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 			if onVisibilityChanged then onVisibilityChanged(wasOpen) end
 		end
 		chip.Visible = inLobby and not opened and not externalOverlay
-		local busy = state.joinedAt or state.invite or state.partner or state.restoring
 		chip.Text = if state.partner then "Play with " .. state.partner else "Play"
-		chip.Size = UDim2.fromOffset(math.min(334,math.max(222,gui.AbsoluteSize.X-30)),50)
-		chip.Position = UDim2.new(.5,0,1,if UserInputService.TouchEnabled and gui.AbsoluteSize.X<480 then -98 else -20)
-		playIcon.Visible=not state.partner
-		chip.TextSize = if busy then 14 else 20
+		fitChip()
 		hide.Text = "Hide"
 		partyRows.Visible = state.partyMembers ~= nil
 		first.TextTransparency, second.TextTransparency = 0, 0
@@ -403,6 +418,7 @@ function Menu.mount(playerGui, send, onVisibilityChanged)
 		if elapsed >= 0.25 then
 			elapsed = 0
 			updateClock()
+			if inLobby then fitChip() end
 		end
 	end)
 	return api

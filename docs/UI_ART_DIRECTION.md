@@ -19,6 +19,7 @@ The four supplied recordings were inspected visually. They contain no audio trac
 ## Testing checklist
 
 - On phones in portrait and landscape, tablets and desktop, confirm the wallet and settings leave Roblox's native controls clear. Verify shortcuts and Play are within safe areas and do not block jump/movement controls.
+- Check the compact dock at safe-area sizes of 320×568, 393×778, 568×232 and 780×344 (phone), 768×970 and 1024×670 (tablet), and 1280×720 and 1920×1080 (desktop). Touch buttons should remain at least 44 pixels tall and wide. Rotate the camera near destinations and walk toward and away from signs. Labels should shrink on touch devices, disappear beyond their visibility range, and clear the wallet, settings, native controls and other nearby labels.
 - Open and close Settings, cycle music and SFX levels, toggle reduced effects and verify the existing saved audio preferences.
 - Open the Pavilion from both its prompt and the shortcut. Check the featured section, all six category buttons, compact filtered results and affordability progress at 74/80 Drops. Confirm 1/2/3-column layout as usable width changes, readable labels, clear pricing and no horizontal clipping. Check that Play is hidden while shop, museum or records is open.
 - Inspect effects, trails, frames, brush, companion, environment, celebration and puzzle-pack previews. Open, close and reopen repeatedly. Check that preview animations stop on exit and that reduced effects uses static previews.

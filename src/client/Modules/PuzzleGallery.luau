@@ -57,7 +57,7 @@ function Gallery.mount(parent, catalog, onAction)
 		card.Name = if index ~= mysteryPage then "Collection_" .. groups[index].collection.id else "MysteryCollection"
 		card.LayoutOrder = index
 		card.BackgroundColor3 = TAB_COLORS[(index - 1) % #TAB_COLORS + 1]
-		make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(224, 224, 216), Thickness = 1 }, card)
+		local outline=make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Theme.line, Thickness = 1 }, card)
 		local preview = make("Frame", { Name = "CollectionPreview", BackgroundColor3 = PAPER, BorderSizePixel = 0, ClipsDescendants = true }, card)
 		corner(preview, 8)
 		if puzzle then
@@ -78,7 +78,15 @@ function Gallery.mount(parent, catalog, onAction)
 		local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = SAGE, BorderSizePixel = 0 }, track)
 		corner(fill, 3)
 		track.Visible = index ~= mysteryPage
-		collectionCards[index] = { button = card, preview = preview, title = title, detail = detail, track = track, fill = fill }
+		local marker=text(card,"Friend's pick",11,Theme.bold)
+		marker.Name="FriendCollectionMarker"
+		marker.Position,marker.Size=UDim2.new(1,-88,0,5),UDim2.fromOffset(83,21)
+		marker.BackgroundColor3,marker.BackgroundTransparency=Theme.blush,0
+		marker.TextXAlignment,marker.TextScaled=Enum.TextXAlignment.Center,true
+		make("UITextSizeConstraint",{MaxTextSize=11},marker)
+		corner(marker,7)
+		marker.Visible=false
+		collectionCards[index] = { button = card, preview = preview, title = title, detail = detail, track = track, fill = fill, outline=outline,marker=marker }
 	end
 	for index, group in ipairs(groups) do
 		collectionCard(index, group.collection.name, Catalog.get(group.puzzles[1].id))
@@ -108,6 +116,52 @@ function Gallery.mount(parent, catalog, onAction)
 	local current, activeFilter = nil, "All"
 	local soloChoice, render
 	local soloRequest, soloRequestError
+	-- The two picks remain visible across collections and difficulty filters.
+	-- Their thumbnails and actions use the same server-authoritative votes.
+	local duoStrip=make("Frame",{Name="DuoPicks",BackgroundTransparency=1,Visible=false,ZIndex=2},root)
+	local function pickCard(name,tint)
+		local control=button(duoStrip,"")
+		control.Name,control.BackgroundColor3=name,tint
+		local thumb=make("Frame",{BackgroundColor3=Theme.paper,BorderSizePixel=0,ClipsDescendants=true},control)
+		corner(thumb,7)
+		local artwork=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Theme.paper,BorderSizePixel=0},thumb)
+		local who=text(control,"",12,Theme.bold)
+		local choice=text(control,"",16,Theme.title)
+		local hint=text(control,"",12,Theme.bold)
+		for _,label in ipairs({who,choice,hint}) do
+			label.TextScaled=true
+			make("UITextSizeConstraint",{MaxTextSize=label.TextSize},label)
+		end
+		hint.TextColor3=Theme.purple
+		return {button=control,thumb=thumb,artwork=artwork,who=who,choice=choice,hint=hint}
+	end
+	local yourPick=pickCard("YourPuzzlePick",Theme.lavender)
+	local friendPick=pickCard("FriendPuzzlePick",Theme.blush)
+	local function duoActive()
+		return current and current.mode=="ClassicDuo" and current.active
+	end
+	local function accessible(id)
+		local definition=Catalog.get(id)
+		local owned=progress.economy and progress.economy.owned
+		return id==MYSTERY or (definition and (not definition.unlockItem
+			or (current.accessible and current.accessible[id]) or (owned and owned[definition.unlockItem])))
+	end
+	local function updatePick(card,id,who,ready,hint)
+		card.who.Text=if ready then "✓ "..who else who
+		card.choice.Text=names[id] or "Choose a picture"
+		card.hint.Text=hint
+		if card.id==id then return end
+		card.id=id
+		card.artwork:ClearAllChildren()
+		local puzzle=Catalog.get(id)
+		if puzzle then
+			Art.thumbnail(card.artwork,puzzle)
+		else
+			card.artwork.BackgroundColor3=Theme.paper
+			local mark=text(card.artwork,"?",22,Theme.title)
+			mark.Size,mark.TextXAlignment=UDim2.fromScale(1,1),Enum.TextXAlignment.Center
+		end
+	end
 	local puzzleColumns, puzzleCardHeight = 1, 200
 	local visiblePuzzles = 0
 	local function updateCanvas()
@@ -133,6 +187,28 @@ function Gallery.mount(parent, catalog, onAction)
 		heading.Size = UDim2.fromOffset(content - titleInset - 52, if overview and not subtitle.Visible then 44 elseif compact then 26 else 34)
 		subtitle.Position = UDim2.fromOffset(pad + titleInset, if compact then 30 else 42)
 		subtitle.Size = UDim2.fromOffset(content - titleInset - 52, if compact then 20 else 24)
+		local duo=duoActive()
+		local docked=duo and landscape and not overview
+		local actionHeight=if compact then 44 else 52
+		local actionWidth=math.min(220,math.floor(content*(if duo then .34 else .42)))
+		local pickHeight=if docked then actionHeight elseif compact then 48 else 64
+		local pickWidth=if docked then content-actionWidth-10 else content
+		duoStrip.Visible=duo==true
+		if duo then
+			duoStrip.Position=if docked then UDim2.new(0,pad,1,-actionHeight-pad) else UDim2.fromOffset(pad,headerHeight)
+			duoStrip.Size=UDim2.fromOffset(pickWidth,pickHeight)
+			local thumbSize=math.min(pickHeight-8,if pickWidth<325 then 38 else 48)
+			for index,pick in ipairs({yourPick,friendPick}) do
+				pick.button.Position=UDim2.new((index-1)/2,if index==1 then 0 else 3,0,0)
+				pick.button.Size=UDim2.new(.5,-3,1,0)
+				pick.thumb.Position,pick.thumb.Size=UDim2.new(0,5,.5,-thumbSize/2),UDim2.fromOffset(thumbSize,thumbSize)
+				local inset=thumbSize+10
+				pick.who.Position,pick.who.Size=UDim2.fromOffset(inset,2),UDim2.new(1,-inset-4,0,if compact then 12 else 17)
+				pick.choice.Position,pick.choice.Size=UDim2.fromOffset(inset,if compact then 14 else 19),UDim2.new(1,-inset-4,0,if compact then 16 else 23)
+				pick.hint.Position,pick.hint.Size=UDim2.new(0,inset,1,if compact then -15 else -20),UDim2.new(1,-inset-4,0,if compact then 14 else 18)
+			end
+			if not docked then headerHeight+=pickHeight+5 end
+		end
 		collections.Position, collections.Size = UDim2.fromOffset(pad, headerHeight), UDim2.new(1, -2 * pad, 1, -headerHeight - pad)
 		local collectionColumns = if content >= 700 then 4 elseif content >= 510 then 3 elseif content >= 280 then 2 else 1
 		local collectionWidth = math.floor((content - 12 - (collectionColumns - 1) * 8) / collectionColumns)
@@ -153,16 +229,15 @@ function Gallery.mount(parent, catalog, onAction)
 		local filterHeight = if compact then 36 else 42
 		filters.Position, filters.Size = UDim2.fromOffset(pad, headerHeight), UDim2.fromOffset(content, filterHeight)
 		local listTop = headerHeight + (if page == mysteryPage then 0 else filterHeight + 6)
-		local actionHeight = if compact then 44 else 52
-		local statusHeight = if current and current.mode == "Solo" then 28 else 42
+		local statusHeight = if current and (current.mode == "Solo" or duo) then 28 else 42
 		local footer = actionHeight + pad + (if landscape then 0 else statusHeight + 4)
 		list.Position, list.Size = UDim2.fromOffset(pad, listTop), UDim2.new(1, -2 * pad, 1, -listTop - footer - 4)
 		empty.Position, empty.Size = list.Position, list.Size
 		status.Position, status.Size = UDim2.new(0, pad, 1, -footer), UDim2.fromOffset(content, statusHeight)
+		status.Visible=not docked
 		ready.Position, ready.Size = UDim2.new(0, pad, 1, -actionHeight - pad), UDim2.fromOffset(content, actionHeight)
 		ready.TextSize = if compact or width < 500 then 15 else 18
 		if landscape then
-			local actionWidth = math.min(220, math.floor(content * 0.42))
 			status.Size = UDim2.fromOffset(content - actionWidth - 10, actionHeight)
 			ready.Position, ready.Size = UDim2.new(1, -pad - actionWidth, 1, -actionHeight - pad), UDim2.fromOffset(actionWidth, actionHeight)
 		end
@@ -265,8 +340,8 @@ function Gallery.mount(parent, catalog, onAction)
 		filters.Visible = page ~= mysteryPage
 		if overview then
 			heading.Text = "Puzzle Collections"
-			if current and current.mode ~= "Solo" and current.active and names[current.partnerVote] then
-				subtitle.Text = "Partner: " .. names[current.partnerVote] .. (if current.partnerReady then " · Ready ✓" else "")
+			if duoActive() then
+				subtitle.Text = "Tap a collection or your friend's picture."
 			elseif progress.showTutorial then
 				subtitle.Text = "Try Cozy Cat for your first mosaic."
 			else
@@ -306,6 +381,31 @@ function Gallery.mount(parent, catalog, onAction)
 		setFilter("All")
 		render()
 	end
+	local function openPick(id,match)
+		if not current or not duoActive() or current.seat==0 or current.busy then return end
+		local index=pageById[id]
+		if not index then return end
+		if page~=index then showPage(index) else setFilter("All") end
+		local card=cards[id]
+		if card then
+			local sessionId=current.sessionId
+			task.defer(function()
+				if not current or current.sessionId~=sessionId or page~=index or cards[id]~=card then return end
+				local row=math.floor((card.button.LayoutOrder-1)/puzzleColumns)
+				local maximum=math.max(0,list.CanvasSize.Y.Offset-list.AbsoluteSize.Y)
+				list.CanvasPosition=Vector2.new(0,math.min(maximum,row*(puzzleCardHeight+8)))
+			end)
+		end
+		-- Navigation has no effect on readiness. Matching casts the same
+		-- validated vote as tapping that puzzle, then both players confirm.
+		if match and id~=current.yourVote and accessible(id) then onAction("vote",id) end
+	end
+	yourPick.button.Activated:Connect(function()
+		if current then openPick(current.yourVote,false) end
+	end)
+	friendPick.button.Activated:Connect(function()
+		if current then openPick(current.partnerVote,true) end
+	end)
 	for index, card in ipairs(collectionCards) do
 		card.button.Activated:Connect(function()
 			if not current or current.busy or soloRequest or page ~= 0 then return end
@@ -336,6 +436,7 @@ function Gallery.mount(parent, catalog, onAction)
 	function api:update(data)
 		local opening = not current or current.mode ~= data.mode or current.sessionId ~= data.sessionId
 			or current.phase ~= data.phase
+		local wasDuo=duoActive()==true
 		if opening or data.busy or data.message then soloRequest, soloRequestError = nil, nil end
 		if data.mode == "Solo" and (opening or data.message) then soloChoice = data.yourVote end
 		current = data
@@ -345,6 +446,7 @@ function Gallery.mount(parent, catalog, onAction)
 			updateHeader()
 			if subtitle.Visible ~= wasVisible then adjustLayout() end
 		end
+		if wasDuo~=(duoActive()==true) then adjustLayout() end
 		render()
 	end
 	function api:hide()
@@ -353,6 +455,24 @@ function Gallery.mount(parent, catalog, onAction)
 	end
 	render = function()
 		local data = current
+		if not data then return end
+		local duo=duoActive()
+		local partnerName=if data.partnerName and data.partnerName~="" then data.partnerName else "Your friend"
+		if duo then
+			updatePick(yourPick,data.yourVote,"You",data.yourReady,if data.yourReady then "Ready ✓" else "View pick →")
+			local different=data.partnerVote~=data.yourVote
+			updatePick(friendPick,data.partnerVote,partnerName,data.partnerReady,
+				if different and accessible(data.partnerVote) then "Match pick →" elseif data.partnerReady then "Ready ✓"
+				elseif data.yourReady then "Not ready yet" else "View pick →")
+			yourPick.button.BackgroundColor3=if data.yourReady then Theme.mintLight else Theme.lavender
+			friendPick.button.BackgroundColor3=if data.partnerReady then Theme.mintLight else Theme.blush
+		end
+		for index,card in ipairs(collectionCards) do
+			local picked=duo and pageById[data.partnerVote]==index
+			card.marker.Visible=picked==true
+			card.outline.Color=if picked then PARTNER else Theme.line
+			card.outline.Thickness=if picked then 3 else 1
+		end
 		if page == 0 then return end
 		local solo = data.mode == "Solo"
 		local openingStudio = solo and (data.busy or soloRequest ~= nil)
@@ -366,29 +486,30 @@ function Gallery.mount(parent, catalog, onAction)
 		end
 		local you = selectionName(choice)
 		local selectedHere = pageById[choice] == page
-		local definition = Catalog.get(choice)
-		local locked = definition and definition.unlockItem and not ((data.accessible and data.accessible[choice]) or (progress.economy and progress.economy.owned[definition.unlockItem]))
-		local partner = if data.active then selectionName(data.partnerVote) else "Waiting for player"
+		local locked = Catalog.get(choice)~=nil and not accessible(choice)
 		local matched = data.active and data.yourVote ~= "" and data.yourVote == data.partnerVote
 		if solo then
 			status.Text = if openingStudio then "Opening your studio…" else soloRequestError or data.message or (if selectedHere then "Selected: " .. you else "Choose a puzzle in this collection")
 		elseif data.seat == 0 then
 			status.Text = "Watching: two players choose the next mosaic."
 		elseif matched then
-			status.Text = string.format("MATCHED!  %s\nYou: %s    •    Partner: %s", you, if data.yourReady then "Ready ✓" else "Not ready", if data.partnerReady then "Ready ✓" else "Not ready")
+			status.Text = if locked then "This picture needs unlocking." elseif data.yourReady then "Waiting for "..partnerName.." to get ready." else "Same picture! Tap Ready when you want to paint."
 		else
-			status.Text = string.format("You: %s  ·  %s\nPartner: %s  ·  %s", you, if data.yourReady then "Ready" else "Not ready", partner, if data.partnerReady then "Ready" else "Not ready")
+			status.Text = if data.active then "Choose the same picture together." else "Waiting for a friend…"
 		end
 		status.TextColor3 = if matched then SAGE else INK
-		ready.Text = if locked then "Unlock at Artist’s Pavilion" elseif solo then (if openingStudio then "Opening studio…" else "Start painting") elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel readiness" elseif not data.active then "Waiting for a partner" elseif not matched then "Choose the same puzzle to play" else "Ready to paint together"
+		ready.Text = if solo then (if locked then "Unlock at Artist’s Pavilion" elseif openingStudio then "Opening studio…" else "Start painting")
+			elseif data.seat == 0 then "Watching" elseif data.yourReady then "Cancel ready" elseif not data.active then "Waiting for a friend"
+			elseif not matched then (if accessible(data.partnerVote) then "Match their pick" else "See their pick")
+			elseif locked then "Unlock at Artist’s Pavilion" else "I'm ready!"
 		ready.TextTransparency = if data.seat == 0 or openingStudio or (solo and not selectedHere) then 0.5 else 0
-		ready.BackgroundColor3 = if matched or (solo and selectedHere) then Theme.purple else Theme.lavender
-		ready.TextColor3 = if matched or (solo and selectedHere) then Theme.paper else Theme.ink
+		local primary=if solo then selectedHere and not locked else data.active and data.seat~=0 and (not matched or not locked or data.yourReady)
+		ready.BackgroundColor3 = if primary then Theme.purple else Theme.lavender
+		ready.TextColor3 = if primary then Theme.paper else Theme.ink
 		for id, card in pairs(cards) do
 			if id ~= MYSTERY then
 				local record = progress.completed[id]
-				local item = Catalog.get(id).unlockItem
-				local lockedCard = item and not ((data.accessible and data.accessible[id]) or (progress.economy and progress.economy.owned[item]))
+				local lockedCard = not accessible(id)
 				card.collected.Text = if record then "✓ Collected" elseif lockedCard then "Unlock in shop" elseif progress.status == "ready" then "Not collected" else ""
 				card.collected.TextColor3 = if record then SAGE else MUTED
 				card.best.Text = ""
@@ -404,7 +525,7 @@ function Gallery.mount(parent, catalog, onAction)
 			card.outline.Color = if mine and theirs then SAGE elseif mine then Theme.purple elseif theirs then PARTNER else Theme.line
 			card.button.BackgroundColor3=if mine and theirs then Theme.mintLight elseif mine then Theme.lavender elseif theirs then Theme.blush else Theme.paper
 			card.outline.Thickness = if mine or theirs then 3 else 1
-			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Partner's pick" else ""
+			card.badge.Text = if mine and theirs then "✓ Both selected" elseif mine then "● Your pick" elseif theirs then "● Friend's pick" else ""
 			if progress.showTutorial and id == "CozyCat" and not theirs then
 				card.badge.Text = if mine then "✓ Starter pick" else "Try this first"
 			end
@@ -428,9 +549,10 @@ function Gallery.mount(parent, catalog, onAction)
 				render()
 			end)
 		elseif current.yourReady or (current.active and current.yourVote == current.partnerVote) then
-			local definition = Catalog.get(current.yourVote)
-			if not current.yourReady and definition and definition.unlockItem and not ((current.accessible and current.accessible[current.yourVote]) or (progress.economy and progress.economy.owned[definition.unlockItem])) then return end
+			if not current.yourReady and not accessible(current.yourVote) then return end
 			onAction("ready", not current.yourReady)
+		elseif current.active then
+			openPick(current.partnerVote,true)
 		end
 	end)
 	leave.Activated:Connect(function()

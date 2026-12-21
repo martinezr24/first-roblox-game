@@ -147,11 +147,11 @@ function PaintingSession.new(config, origin, members, event)
 		puzzleId = idValue
 		contributions, completionTime = {}, nil
 		self.roundId += 1
-		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
 		local host = members[1]
 		local frameItem = Shop.get(host:GetAttribute("MosaicArtworkframes"))
 		local environment = Shop.get(host:GetAttribute("MosaicEnvironments"))
-		world:setEnvironment(environment and environment.id, frameItem and frameItem.tint)
+		world:setEnvironment(environment and environment.id, frameItem and frameItem.tint, frameItem)
+		board = PaintBoard.new(world, definition, self.roundId, colorRule, #seats)
 		startedAt = nil
 		self.phase = "preparing"
 		for index, seat in ipairs(seats) do
